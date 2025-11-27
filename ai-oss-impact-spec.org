@@ -1,0 +1,634 @@
+#+TITLE: AI Impact on Open Source: Project Specification
+#+AUTHOR: Sandeep / KotaiCode
+#+DATE: November 2025
+#+OPTIONS: toc:3 num:t
+#+STARTUP: overview
+
+* Project Overview
+
+** Goal
+Measure observable changes in open source software development patterns before and after widespread AI-assisted coding adoption (Oct 2022 - present), using GitHub API data from 20-25 major repositories.
+
+** Output Artifacts
+- SQLite database with normalized metrics across repos
+- Interactive Plotly charts (exportable as standalone HTML)
+- Jupyter notebooks documenting analysis
+- Blog post with findings
+- LinkedIn summary post
+- (Optional) Streamlit dashboard for exploration
+
+** Time Budget
+Weekend + few evenings (roughly 15-20 hours total)
+
+* Technical Stack
+
+| Component         | Tool              | Rationale                             |
+|-------------------+-------------------+---------------------------------------|
+| Language          | Python 3.11+      | Ecosystem, your preference            |
+| API Access        | PyGithub          | Handles pagination, auth, rate limits |
+| Storage           | SQLite            | Single file, no setup, portable       |
+| Data manipulation | pandas            | Standard, powerful                    |
+| Visualization     | Plotly            | Interactive, exportable HTML          |
+| Exploration       | Jupyter notebooks | Narrative-friendly                    |
+| Dashboard (later) | Streamlit         | Minimal code, free hosting            |
+| Statistics        | scipy.stats       | Hypothesis testing                    |
+
+* Project Structure
+
+#+BEGIN_SRC text
+ai-oss-impact/
+├── src/
+│   ├── __init__.py
+│   ├── config.py         # Repo list, date ranges, constants
+│   ├── collector.py      # GitHub API data collection
+│   ├── storage.py        # SQLite schema and operations
+│   ├── metrics.py        # Derived/aggregated metrics
+│   └── charts.py         # Plotly visualization functions
+│
+├── notebooks/
+│   ├── 01_explore_single_repo.ipynb
+│   ├── 02_full_cohort_analysis.ipynb
+│   └── 03_statistical_tests.ipynb
+│
+├── scripts/
+│   ├── collect_all.py    # CLI: collect data for all repos
+│   └── export_charts.py  # CLI: generate static HTML charts
+│
+├── app/
+│   └── dashboard.py      # Streamlit app (Phase 6)
+│
+├── data/
+│   └── .gitkeep          # SQLite DB stored here, gitignored
+│
+├── output/
+│   └── charts/           # Exported interactive HTML charts
+│
+├── requirements.txt
+├── README.md
+├── .env.example          # GITHUB_TOKEN placeholder
+└── .gitignore
+#+END_SRC
+
+* Data Model
+
+** Core Entities to Collect
+
+*** repos
+| Field        | Type     | Description                       |
+|--------------+----------+-----------------------------------|
+| id           | PK       | Primary key                       |
+| full_name    | TEXT     | e.g., "fastapi/fastapi"           |
+| language     | TEXT     | Primary language                  |
+| cluster      | TEXT     | e.g., "python-web", "js-frontend" |
+| stars        | INTEGER  | Snapshot at collection time       |
+| created_at   | DATETIME | Repository creation date          |
+| collected_at | DATETIME | When we collected the data        |
+
+*** commits_monthly
+| Field             | Type    | Description                 |
+|-------------------+---------+-----------------------------|
+| repo_id           | FK      | Foreign key to repos        |
+| month             | TEXT    | YYYY-MM format              |
+| commit_count      | INTEGER | Total commits in month      |
+| unique_authors    | INTEGER | Distinct commit authors     |
+| lines_added       | INTEGER | Total lines added           |
+| lines_deleted     | INTEGER | Total lines deleted         |
+| avg_files_changed | REAL    | Average files per commit    |
+| ai_mention_count  | INTEGER | Commits mentioning AI tools |
+
+*** prs_monthly
+| Field                         | Type    | Description                      |
+|-------------------------------+---------+----------------------------------|
+| repo_id                       | FK      | Foreign key to repos             |
+| month                         | TEXT    | YYYY-MM format                   |
+| opened_count                  | INTEGER | PRs opened                       |
+| merged_count                  | INTEGER | PRs merged                       |
+| closed_not_merged_count       | INTEGER | PRs closed without merge         |
+| avg_time_to_merge_days        | REAL    | Average days from open to merge  |
+| first_time_contributor_prs    | INTEGER | PRs from first-time contributors |
+| first_time_contributor_merged | INTEGER | First-timer PRs that merged      |
+| ai_mention_count              | INTEGER | PRs mentioning AI tools          |
+
+*** issues_monthly
+| Field                  | Type    | Description                |
+|------------------------+---------+----------------------------|
+| repo_id                | FK      | Foreign key to repos       |
+| month                  | TEXT    | YYYY-MM format             |
+| opened_count           | INTEGER | Issues opened              |
+| closed_count           | INTEGER | Issues closed              |
+| avg_time_to_close_days | REAL    | Average days to close      |
+| ai_mention_count       | INTEGER | Issues mentioning AI tools |
+
+*** releases
+| Field        | Type     | Description              |
+|--------------+----------+--------------------------|
+| repo_id      | FK       | Foreign key to repos     |
+| tag_name     | TEXT     | Release tag              |
+| published_at | DATETIME | Release publication date |
+| month        | TEXT     | Derived YYYY-MM          |
+
+*** contributors
+| Field                   | Type     | Description                       |
+|-------------------------+----------+-----------------------------------|
+| repo_id                 | FK       | Foreign key to repos              |
+| username                | TEXT     | GitHub username                   |
+| first_contribution_date | DATETIME | Date of first contribution        |
+| total_commits           | INTEGER  | Total commits by this contributor |
+| total_prs               | INTEGER  | Total PRs by this contributor     |
+| is_ai_era_joiner        | BOOLEAN  | First contribution >= 2022-10     |
+
+* Metrics to Derive
+
+** Primary Metrics (Time-series, Monthly)
+
+| Metric              | Definition                        | Signal                 |
+|---------------------+-----------------------------------+------------------------|
+| Commit velocity     | Commits per month                 | Activity level         |
+| Commit size         | Avg lines changed per commit      | Granularity of work    |
+| PR throughput       | PRs merged per month              | Output                 |
+| PR cycle time       | Avg days from open to merge       | Efficiency             |
+| Issue velocity      | Issues closed per month           | Responsiveness         |
+| Contributor breadth | Unique contributors per month     | Community health       |
+| First-timer success | % of first-time PRs merged        | Barrier to entry       |
+| AI mention rate     | % of commits/PRs mentioning AI    | Explicit adoption signal|
+
+** Derived/Comparative Metrics
+
+| Metric                 | Definition                             | Signal                    |
+|------------------------+----------------------------------------+---------------------------|
+| Pre/post delta         | Mean(post-2022-10) - Mean(pre-2022-10) | Shift magnitude           |
+| Trend change           | Slope after vs slope before            | Acceleration/deceleration |
+| Cluster comparison     | Metric X for cluster A vs cluster B    | Language/domain effects   |
+| AI-mention correlation | Repos with high AI mentions vs low     | Adoption effect           |
+
+* Repository Cohort
+
+** Selection Criteria
+- Continuously active 2020-2025
+- >5,000 stars
+- >50 contributors
+- At least 1 release per year
+- Not a fork
+
+** Proposed Cohort (22 repos across 8 clusters)
+
+| Cluster             | Repos                                                     | Notes                     |
+|---------------------+-----------------------------------------------------------+---------------------------|
+| Python Data/ML      | pandas-dev/pandas, scikit-learn/scikit-learn, numpy/numpy | Core data science, mature |
+| Python Web          | django/django, tiangolo/fastapi, pallets/flask            | Major frameworks          |
+| JavaScript Frontend | facebook/react, vuejs/core, sveltejs/svelte               | Dominant frameworks       |
+| JavaScript Backend  | expressjs/express, fastify/fastify                        | Node ecosystem            |
+| TypeScript Tooling  | microsoft/typescript, prettier/prettier                   | Developer tools           |
+| Systems             | rust-lang/rust, golang/go                                 | Likely lower AI adoption  |
+| DevOps/Infra        | ansible/ansible, hashicorp/terraform                      | Enterprise-adjacent       |
+| AI/ML Native        | pytorch/pytorch, huggingface/transformers                 | Early AI adopters         |
+| General Utilities   | psf/requests, lodash/lodash                               | Stable libraries          |
+
+/Final list to be validated in Phase 3 by checking current activity levels./
+
+* Key Dates / Inflection Points
+
+|    Date | Event                     | Significance            |
+|---------+---------------------------+-------------------------|
+| 2021-06 | Copilot Technical Preview | Early adopter access    |
+| 2022-06 | Copilot GA (paid)         | Broad availability      |
+| 2022-11 | ChatGPT launch            | Mainstream AI awareness |
+| 2023-03 | GPT-4 launch              | Major capability jump   |
+| 2023-10 | Cursor gains traction     | Agentic coding begins   |
+| 2024-03 | Claude 3 / Opus           | Alternative to GPT-4    |
+
+** Analysis Windows
+- *Primary analysis window*: 2020-01 to 2025-10 (if data available)
+- *Primary breakpoint*: 2022-10 (Copilot GA + ChatGPT imminent)
+- *Secondary breakpoint*: 2023-03 (GPT-4)
+
+* AI Mention Keywords
+
+For scanning commit messages, PR titles/bodies, issue titles:
+
+#+BEGIN_SRC text
+copilot, github copilot,
+chatgpt, chat-gpt, chat gpt,
+gpt-4, gpt4, gpt-3, gpt3,
+claude, anthropic,
+cursor, codeium, tabnine,
+ai-generated, ai generated,
+llm, large language model,
+codex, openai,
+ai-assisted, ai assisted,
+generated by ai, written by ai
+#+END_SRC
+
+Case-insensitive matching. Store count per month, not individual matches.
+
+* Phase 1: Foundation
+:PROPERTIES:
+:EFFORT: 2-3 hours
+:SCHEDULE: Evening 1
+:END:
+
+** Objective
+End-to-end pipeline working for ONE repository
+
+** Tasks
+
+*** 1.1 Project Setup
+- Create directory structure
+- Initialize git repo
+- Create requirements.txt
+- Set up .env with GITHUB_TOKEN
+- Create .gitignore (exclude data/, .env)
+
+*** 1.2 config.py
+- Define single test repo: =tiangolo/fastapi=
+- Define date range: 2020-01 to 2025-10
+- Define AI keywords list
+
+*** 1.3 storage.py
+- SQLite connection helper
+- Schema creation (repos, =commits_monthly=, =prs_monthly= tables only)
+- Insert/upsert functions
+- Basic query functions
+
+*** 1.4 collector.py
+- GitHub authentication
+- Function: fetch repo metadata
+- Function: fetch commits with pagination, aggregate by month
+- Function: fetch PRs with pagination, aggregate by month
+- Rate limit handling (sleep when approaching limit)
+
+*** 1.5 Notebook 01: Explore Single Repo
+- Run collector for fastapi
+- Store in SQLite
+- Load into pandas
+- Basic line plots with matplotlib (quick sanity check)
+- Verify data looks sensible
+
+** Deliverables
+- [ ] Working code that collects FastAPI data
+- [ ] SQLite database with ~60 months of data
+- [ ] Sanity-check visualizations
+- [ ] Documented rate limit usage (to estimate full collection time)
+
+** Exit Criteria
+Can answer "How many commits per month did FastAPI have from 2020-2025?"
+
+* Phase 2: Enrich Metrics
+:PROPERTIES:
+:EFFORT: 2-3 hours
+:SCHEDULE: Evening 2
+:END:
+
+** Objective
+Add all planned metrics, switch to Plotly
+
+** Tasks
+
+*** 2.1 Extend collector.py
+- Add issue fetching and monthly aggregation
+- Add release fetching
+- Add contributor first-contribution tracking
+- Add AI keyword scanning for commits and PRs
+- Add lines added/deleted extraction from commits (if available via API)
+
+*** 2.2 Extend storage.py
+- Add =issues_monthly=, releases, contributors tables
+- Update schema creation
+
+*** 2.3 charts.py
+- Set up Plotly defaults (theme, colors)
+- Function: time series line chart with vertical lines for key dates
+- Function: before/after comparison bar chart
+- Function: multi-repo comparison chart
+- Function: contributor growth chart
+- All functions return Plotly figure objects
+
+*** 2.4 metrics.py
+- Function: calculate pre/post means
+- Function: calculate monthly growth rate
+- Function: calculate first-timer success rate
+- Function: aggregate AI mentions
+
+*** 2.5 Update Notebook 01
+- Re-run with enriched collection
+- Replace matplotlib with Plotly
+- Add all new metrics visualizations
+- Export one chart as HTML to verify export works
+
+** Deliverables
+- [ ] Full metric collection for FastAPI
+- [ ] Plotly-based interactive charts
+- [ ] One exported HTML chart in output/charts/
+- [ ] Documented API call counts (to estimate full collection feasibility)
+
+** Exit Criteria
+Have all planned metrics for one repo, visualized interactively
+
+* Phase 3: Scale to Cohort
+:PROPERTIES:
+:EFFORT: 4-5 hours
+:SCHEDULE: Weekend block
+:END:
+
+** Objective
+Collect data for full cohort, handle edge cases
+
+** Tasks
+
+*** 3.1 Validate Repo List
+- Quick API check for each candidate repo
+- Verify activity levels, star counts
+- Replace any that don't meet criteria
+- Finalize list of 20-25 repos
+
+*** 3.2 Update config.py
+- Full repo list with cluster assignments
+- Any repo-specific overrides (e.g., different default branches)
+
+*** 3.3 scripts/collect_all.py
+- CLI script to iterate through all repos
+- Progress logging
+- Checkpoint/resume capability (skip already-collected repos)
+- Error handling (don't fail entire run on one repo error)
+- Estimated time logging
+
+*** 3.4 Run Collection
+- Execute collect_all.py
+- Monitor rate limits
+- Handle any API errors or edge cases
+- Expected duration: 2-3 hours depending on rate limits
+
+*** 3.5 Data Validation
+- Check for gaps in monthly data
+- Check for outliers
+- Verify all clusters represented
+- Document any data quality issues
+
+*** 3.6 Notebook 02: Full Cohort Analysis
+- Load all data
+- Basic aggregate statistics
+- Per-cluster summaries
+- Identify any problematic repos
+
+** Deliverables
+- [ ] SQLite database with all repos
+- [ ] Data quality report
+- [ ] Initial cohort-level visualizations
+- [ ] Documented collection time and API usage
+
+** Exit Criteria
+Complete, validated dataset for 20+ repos
+
+* Phase 4: Analysis
+:PROPERTIES:
+:EFFORT: 3-4 hours
+:SCHEDULE: Evening 3-4
+:END:
+
+** Objective
+Statistical analysis and insight generation
+
+** Tasks
+
+*** 4.1 Descriptive Analysis
+- Cohort-wide trends over time
+- Per-cluster trends
+- Identify repos with unusual patterns
+
+*** 4.2 Before/After Analysis
+- Calculate pre/post means for each metric, each repo
+- Aggregate by cluster
+- Visualize with confidence intervals
+
+*** 4.3 Statistical Tests
+- t-tests for pre/post differences
+- Mann-Whitney U for non-normal distributions
+- Document effect sizes, not just p-values
+
+*** 4.4 Correlation Analysis
+- AI mention rate vs other metrics
+- Cluster-level patterns
+- Language-based patterns
+
+*** 4.5 Time Series Analysis
+- Visual inspection for structural breaks
+- Trend comparison (slope before vs after)
+- Seasonality check (are there annual patterns?)
+
+*** 4.6 Notebook 03: Statistical Tests
+- All hypothesis tests
+- Effect size calculations
+- Summary tables
+- Key finding highlights
+
+*** 4.7 Update charts.py
+- Add any new chart types needed
+- Ensure all key findings have corresponding visualizations
+
+** Deliverables
+- [ ] Statistical findings document
+- [ ] Key insight list (5-10 main findings)
+- [ ] Publication-ready charts
+- [ ] Notebook with reproducible analysis
+
+** Exit Criteria
+Can articulate 3-5 clear findings with statistical backing
+
+* Phase 5: Validation & Polish
+:PROPERTIES:
+:EFFORT: 2-3 hours
+:SCHEDULE: Optional, if time permits
+:END:
+
+** Objective
+Strengthen findings, add context
+
+** Tasks (Choose 2-3)
+
+*** 5.1 BigQuery Validation (Optional)
+- Write 2-3 queries against GH Archive
+- Check if sample findings hold at ecosystem scale
+- Document query and results
+
+*** 5.2 Qualitative Spot-Check
+For 2-3 repos with interesting patterns, check:
+- Project blog posts
+- Changelog entries
+- Maintainer discussions (if public)
+- Look for explicit mentions of AI tool adoption
+
+*** 5.3 Robustness Checks
+- Try different breakpoint dates
+- Exclude outlier repos, re-run analysis
+- Check if findings hold across different cluster combinations
+
+*** 5.4 Chart Polish
+- Consistent styling across all charts
+- Clear titles and annotations
+- Export final set to output/charts/
+
+*** 5.5 README.md
+- Project description
+- Setup instructions
+- How to reproduce
+- Summary of findings
+
+** Deliverables
+- [ ] Validation evidence or ecosystem context
+- [ ] Polished chart set
+- [ ] Complete README
+
+** Exit Criteria
+Confidence in findings, ready for publication
+
+* Phase 6: Output & Share
+:PROPERTIES:
+:EFFORT: 3-4 hours
+:SCHEDULE: Final session
+:END:
+
+** Objective
+Package findings for different audiences
+
+** Tasks
+
+*** 6.1 Blog Post Draft
+- Hook / why this matters
+- Methodology summary (brief, link to repo for details)
+- Key findings (3-5) with charts
+- Limitations and caveats
+- Conclusion / implications
+- Embed interactive Plotly charts
+
+*** 6.2 LinkedIn Post
+- Attention-grabbing hook
+- 3-4 bullet findings
+- One key chart as image
+- Link to full blog post
+- Call to action (thoughts? similar experiences?)
+
+*** 6.3 GitHub Repo Polish
+- Clean up notebooks
+- Ensure reproducibility
+- Add license
+- Make public
+
+*** 6.4 Streamlit Dashboard (Optional)
+- Simple layout: repo selector, date range, metric selector
+- Reuse charts.py functions
+- Deploy to Streamlit Cloud
+- Takes ~2 hours if charts.py is well-structured
+
+*** 6.5 Conference Talk Outline (Optional)
+- Title options
+- Abstract draft
+- Slide structure skeleton
+- Key demo points
+
+** Deliverables
+- [ ] Published blog post
+- [ ] LinkedIn post
+- [ ] Public GitHub repo
+- [ ] (Optional) Live dashboard URL
+- [ ] (Optional) Talk outline
+
+** Exit Criteria
+Content is public and shareable
+
+* Risk Mitigation
+
+| Risk                           | Mitigation                                                    |
+|--------------------------------+---------------------------------------------------------------|
+| Rate limits slow collection    | Checkpoint/resume; run overnight; start with smaller cohort   |
+| Some repos have sparse data    | Validate early; have backup repo candidates                   |
+| No clear signal in data        | That's still a finding; "no observable impact" is publishable |
+| API doesn't expose needed data | Document limitations; note what would require cloning         |
+| Scope creep                    | Stick to phases; park ideas for "future work"                 |
+| Time overrun                   | Phase 5 is optional; Phase 6 can be minimal                   |
+
+* Success Criteria
+
+** Minimum Viable Outcome
+- Data collected for 15+ repos
+- 3+ statistically meaningful findings
+- Blog post published
+- Code publicly available
+
+** Stretch Outcome
+- 20+ repos across all clusters
+- Interactive dashboard live
+- Conference talk submitted
+- Follow-up engagement / discussion
+
+* Open Questions (To Resolve in Phase 1)
+
+1. Does GitHub API provide lines added/deleted per commit, or do we need to clone for that?
+2. What's the actual rate limit consumption for full collection?
+3. Are there any repos on the list with unusual structures (monorepos, etc.) that need special handling?
+
+* Background Research References
+
+** Existing Studies (Context for Your Work)
+
+*** GitHub/Vendor Studies
+- GitHub CACM 2024: Copilot acceptance rates correlate with /perceived/ productivity
+- DORA 2024: 25% faster code reviews with AI, but 7.2% decrease in delivery stability
+
+*** Independent/Academic Studies
+- METR (July 2025): RCT with 16 experienced OSS developers found AI tools made them 19% /slower/, despite believing they were faster
+- GitClear (2024): Analyzed 211M lines of code; found code duplication increased from 8.3% to 12.3%, refactoring dropped from 25% to <10%
+- Uplevel (2024): Copilot users introduced 41% more bugs than non-AI users
+
+** Your Differentiator
+Observational evidence at scale from public repos - complementing both self-reported survey data and small-sample RCTs. Nobody has systematically mined large OSS projects for time-series signals around the 2022-2023 inflection point.
+
+** Data Sources
+- *GitHub REST API*: Primary data source via PyGithub
+- *GH Archive + BigQuery*: Optional validation at ecosystem scale (free 1TB/month)
+- [[https://www.gharchive.org/][GH Archive]] - Public GitHub timeline data
+- [[https://github.com/davelester/gharchive-bigquery-examples][GH Archive BigQuery Examples]]
+
+* Appendix: Requirements.txt
+
+#+BEGIN_SRC text
+PyGithub>=2.1.1
+pandas>=2.0.0
+plotly>=5.18.0
+scipy>=1.11.0
+python-dotenv>=1.0.0
+jupyter>=1.0.0
+streamlit>=1.28.0  # Optional, for Phase 6
+#+END_SRC
+
+* Appendix: .gitignore
+
+#+BEGIN_SRC text
+# Environment
+.env
+.venv/
+venv/
+
+# Data
+data/*.db
+data/*.sqlite
+
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+#+END_SRC
+
+* Appendix: .env.example
+
+#+BEGIN_SRC text
+GITHUB_TOKEN=your_github_personal_access_token_here
+#+END_SRC
