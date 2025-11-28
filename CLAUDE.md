@@ -61,10 +61,68 @@ uv run pytest
 
 ## Data Model
 
-Core tables (Phase 1): `repos`, `commits_monthly`, `prs_monthly`
+Core tables: `repos`, `commits_monthly`, `prs_monthly`, `issues_monthly`, `releases`, `contributors`
 
 All monthly tables have `repo_id` FK and `month` (YYYY-MM format).
 
 ## Environment
 
 Requires `GITHUB_TOKEN` in `.env.local` file for API access.
+
+Optional overrides in `.env.local`:
+- `TEST_REPO` - Override default test repo (e.g., `hukkin/tomli`)
+- `DATE_RANGE_START` - Override start date (e.g., `2022-01`)
+- `DATE_RANGE_END` - Override end date (e.g., `2024-06`)
+
+## GitHub API Usage
+
+### Rate Limits
+- Authenticated: 5,000 requests/hour
+- Rate limit tracked via `gh.rate_limiting` tuple
+
+### API Calls per Data Type
+
+| Data Type | API Calls | Notes |
+|-----------|-----------|-------|
+| Repo metadata | 1 | Single call |
+| Commits | N + N/30 | N stats calls + pagination |
+| PRs | N/30 | Pagination only (scans ALL for first-timer tracking) |
+| Issues | N/30 | Pagination only |
+| Releases | 1-2 | Usually < 100 releases |
+| Contributors | 0 | Reuses PR scan data |
+
+### Estimates per Repository Size
+
+| Size | Commits | PRs | Issues | Est. API Calls | Est. Time |
+|------|---------|-----|--------|----------------|-----------|
+| Small | 500 | 200 | 100 | ~600 | ~7 min |
+| Medium | 2,000 | 500 | 300 | ~2,100 | ~25 min |
+| Large | 10,000 | 2,000 | 1,000 | ~10,200 | ~2 hrs |
+
+### Full Cohort (22 repos)
+- Conservative estimate: 50,000-100,000 API calls
+- At 5,000/hour limit: **10-20 hours total collection time**
+
+### Caching
+- Data cached in SQLite with `collected_at` timestamp
+- Default `max_age_days=7` - data younger than 7 days served from cache
+- Delta fetch: Only fetches data from `latest_month` onwards
+- `force_refresh=True` bypasses cache entirely
+
+### Monitoring
+```python
+from src.collector import collect_repo
+
+result = collect_repo("owner/repo")
+print(result["api_stats"])
+# {
+#   "api_calls_used": 1234,
+#   "duration_seconds": 180.5,
+#   "calls_per_minute": 41.0,
+#   "commits_processed": 500,
+#   "prs_processed": 200,
+#   "issues_processed": 100,
+#   "releases_processed": 25,
+#   "rate_limit_remaining": 3766
+# }
+```

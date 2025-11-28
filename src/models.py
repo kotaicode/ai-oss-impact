@@ -41,3 +41,33 @@ class PRsMonthly(BaseModel):
     first_time_contributor_prs: int = 0
     first_time_contributor_merged: int = 0
     ai_mention_count: int = 0
+
+
+class IssuesMonthly(BaseModel):
+    """Monthly issue aggregation."""
+
+    repo_id: int
+    month: str  # YYYY-MM format
+    opened_count: int
+    closed_count: int
+    avg_time_to_close_days: float | None = None
+    ai_mention_count: int = 0
+
+
+class Release(BaseModel):
+    """Repository release."""
+
+    repo_id: int
+    tag_name: str
+    published_at: datetime
+    month: str  # YYYY-MM derived from published_at
+
+
+class Contributor(BaseModel):
+    """Repository contributor tracked via PRs."""
+
+    repo_id: int
+    username: str
+    first_contribution_date: datetime
+    total_prs: int = 0
+    is_ai_era_joiner: bool  # first_contribution >= 2022-10

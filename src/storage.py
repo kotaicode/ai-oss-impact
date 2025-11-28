@@ -9,7 +9,14 @@ from pathlib import Path
 import pandas as pd
 
 from .config import PROJECT_ROOT
-from .models import CommitsMonthly, PRsMonthly, RepoInfo
+from .models import (
+    CommitsMonthly,
+    Contributor,
+    IssuesMonthly,
+    PRsMonthly,
+    Release,
+    RepoInfo,
+)
 
 DB_PATH = PROJECT_ROOT / "data" / "oss_impact.db"
 
@@ -57,6 +64,44 @@ CREATE INDEX IF NOT EXISTS idx_commits_monthly_repo ON commits_monthly(repo_id);
 CREATE INDEX IF NOT EXISTS idx_commits_monthly_month ON commits_monthly(month);
 CREATE INDEX IF NOT EXISTS idx_prs_monthly_repo ON prs_monthly(repo_id);
 CREATE INDEX IF NOT EXISTS idx_prs_monthly_month ON prs_monthly(month);
+
+CREATE TABLE IF NOT EXISTS issues_monthly (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    repo_id INTEGER NOT NULL,
+    month TEXT NOT NULL,
+    opened_count INTEGER NOT NULL,
+    closed_count INTEGER NOT NULL,
+    avg_time_to_close_days REAL,
+    ai_mention_count INTEGER DEFAULT 0,
+    FOREIGN KEY (repo_id) REFERENCES repos(id),
+    UNIQUE (repo_id, month)
+);
+
+CREATE TABLE IF NOT EXISTS releases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    repo_id INTEGER NOT NULL,
+    tag_name TEXT NOT NULL,
+    published_at DATETIME NOT NULL,
+    month TEXT NOT NULL,
+    FOREIGN KEY (repo_id) REFERENCES repos(id),
+    UNIQUE (repo_id, tag_name)
+);
+
+CREATE TABLE IF NOT EXISTS contributors (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    repo_id INTEGER NOT NULL,
+    username TEXT NOT NULL,
+    first_contribution_date DATETIME NOT NULL,
+    total_prs INTEGER DEFAULT 0,
+    is_ai_era_joiner BOOLEAN NOT NULL,
+    FOREIGN KEY (repo_id) REFERENCES repos(id),
+    UNIQUE (repo_id, username)
+);
+
+CREATE INDEX IF NOT EXISTS idx_issues_monthly_repo ON issues_monthly(repo_id);
+CREATE INDEX IF NOT EXISTS idx_issues_monthly_month ON issues_monthly(month);
+CREATE INDEX IF NOT EXISTS idx_releases_repo ON releases(repo_id);
+CREATE INDEX IF NOT EXISTS idx_contributors_repo ON contributors(repo_id);
 """
 
 
@@ -120,11 +165,51 @@ def get_repo_id(full_name: str) -> int | None:
         return row[0] if row else None
 
 
+def get_collection_status(repo_id: int) -> dict:
+    """Get detailed collection status for all data types.
+
+    Returns dict with counts and latest months for each table.
+    Useful for debugging and verifying cache completeness.
+    """
+    with get_connection() as conn:
+        status = {}
+
+        # Monthly tables
+        for table in ["commits_monthly", "prs_monthly", "issues_monthly"]:
+            cursor = conn.execute(
+                f"SELECT COUNT(*), MIN(month), MAX(month) FROM {table} WHERE repo_id = ?",
+                (repo_id,),
+            )
+            row = cursor.fetchone()
+            status[table] = {
+                "count": row[0] if row else 0,
+                "min_month": row[1] if row else None,
+                "max_month": row[2] if row else None,
+            }
+
+        # Releases (count only, no monthly aggregation)
+        cursor = conn.execute(
+            "SELECT COUNT(*) FROM releases WHERE repo_id = ?", (repo_id,)
+        )
+        row = cursor.fetchone()
+        status["releases"] = {"count": row[0] if row else 0}
+
+        # Contributors (count only)
+        cursor = conn.execute(
+            "SELECT COUNT(*) FROM contributors WHERE repo_id = ?", (repo_id,)
+        )
+        row = cursor.fetchone()
+        status["contributors"] = {"count": row[0] if row else 0}
+
+        return status
+
+
 def get_repo_collection_info(full_name: str) -> tuple[int, datetime, str | None] | None:
     """Get collection info for a repo.
 
     Returns (repo_id, collected_at, latest_month) or None if not in DB.
-    latest_month is the most recent month with data, or None if no data yet.
+    latest_month is the EARLIEST latest_month across ALL data types,
+    ensuring delta fetch covers any gaps.
     """
     with get_connection() as conn:
         cursor = conn.execute(
@@ -137,12 +222,23 @@ def get_repo_collection_info(full_name: str) -> tuple[int, datetime, str | None]
         repo_id = row[0]
         collected_at = datetime.fromisoformat(row[1])
 
-        # Get latest month from commits data
-        cursor = conn.execute(
-            "SELECT MAX(month) FROM commits_monthly WHERE repo_id = ?", (repo_id,)
-        )
-        month_row = cursor.fetchone()
-        latest_month = month_row[0] if month_row and month_row[0] else None
+        # Get latest month from ALL monthly tables (use MIN to be conservative)
+        # If any table is missing data, we want to fetch from the earliest gap
+        latest_months = []
+        for table in ["commits_monthly", "prs_monthly", "issues_monthly"]:
+            cursor = conn.execute(
+                f"SELECT MAX(month) FROM {table} WHERE repo_id = ?", (repo_id,)
+            )
+            month_row = cursor.fetchone()
+            if month_row and month_row[0]:
+                latest_months.append(month_row[0])
+
+        # If any table is completely empty, return None for latest_month (full fetch)
+        if len(latest_months) < 3:
+            return (repo_id, collected_at, None)
+
+        # Use minimum of latest months to ensure we don't miss any data
+        latest_month = min(latest_months)
 
         return (repo_id, collected_at, latest_month)
 
@@ -250,3 +346,126 @@ def get_all_repos_df() -> pd.DataFrame:
     """Get all repositories as DataFrame."""
     with get_connection() as conn:
         return pd.read_sql_query("SELECT * FROM repos ORDER BY full_name", conn)
+
+
+def upsert_issues_monthly(issues: list[IssuesMonthly]) -> None:
+    """Insert or update monthly issue data."""
+    if not issues:
+        return
+
+    with get_connection() as conn:
+        conn.executemany(
+            """
+            INSERT INTO issues_monthly (
+                repo_id, month, opened_count, closed_count,
+                avg_time_to_close_days, ai_mention_count
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(repo_id, month) DO UPDATE SET
+                opened_count = excluded.opened_count,
+                closed_count = excluded.closed_count,
+                avg_time_to_close_days = excluded.avg_time_to_close_days,
+                ai_mention_count = excluded.ai_mention_count
+            """,
+            [
+                (
+                    i.repo_id,
+                    i.month,
+                    i.opened_count,
+                    i.closed_count,
+                    i.avg_time_to_close_days,
+                    i.ai_mention_count,
+                )
+                for i in issues
+            ],
+        )
+        conn.commit()
+
+
+def upsert_releases(releases: list[Release]) -> None:
+    """Insert or update releases."""
+    if not releases:
+        return
+
+    with get_connection() as conn:
+        conn.executemany(
+            """
+            INSERT INTO releases (repo_id, tag_name, published_at, month)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(repo_id, tag_name) DO UPDATE SET
+                published_at = excluded.published_at,
+                month = excluded.month
+            """,
+            [
+                (
+                    r.repo_id,
+                    r.tag_name,
+                    r.published_at.isoformat(),
+                    r.month,
+                )
+                for r in releases
+            ],
+        )
+        conn.commit()
+
+
+def upsert_contributors(contributors: list[Contributor]) -> None:
+    """Insert or update contributors."""
+    if not contributors:
+        return
+
+    with get_connection() as conn:
+        conn.executemany(
+            """
+            INSERT INTO contributors (
+                repo_id, username, first_contribution_date,
+                total_prs, is_ai_era_joiner
+            )
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(repo_id, username) DO UPDATE SET
+                first_contribution_date = MIN(contributors.first_contribution_date, excluded.first_contribution_date),
+                total_prs = excluded.total_prs,
+                is_ai_era_joiner = excluded.is_ai_era_joiner
+            """,
+            [
+                (
+                    c.repo_id,
+                    c.username,
+                    c.first_contribution_date.isoformat(),
+                    c.total_prs,
+                    c.is_ai_era_joiner,
+                )
+                for c in contributors
+            ],
+        )
+        conn.commit()
+
+
+def get_issues_df(repo_id: int) -> pd.DataFrame:
+    """Get issues data as DataFrame."""
+    with get_connection() as conn:
+        return pd.read_sql_query(
+            "SELECT * FROM issues_monthly WHERE repo_id = ? ORDER BY month",
+            conn,
+            params=(repo_id,),
+        )
+
+
+def get_releases_df(repo_id: int) -> pd.DataFrame:
+    """Get releases data as DataFrame."""
+    with get_connection() as conn:
+        return pd.read_sql_query(
+            "SELECT * FROM releases WHERE repo_id = ? ORDER BY published_at",
+            conn,
+            params=(repo_id,),
+        )
+
+
+def get_contributors_df(repo_id: int) -> pd.DataFrame:
+    """Get contributors data as DataFrame."""
+    with get_connection() as conn:
+        return pd.read_sql_query(
+            "SELECT * FROM contributors WHERE repo_id = ? ORDER BY first_contribution_date",
+            conn,
+            params=(repo_id,),
+        )

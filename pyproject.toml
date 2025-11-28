@@ -8,6 +8,7 @@ dependencies = [
     "pygithub>=2.1.1",
     "pandas>=2.0.0",
     "plotly>=5.18.0",
+    "kaleido>=0.2.1",
     "scipy>=1.11.0",
     "python-dotenv>=1.0.0",
     "pydantic>=2.0.0",

@@ -17,12 +17,23 @@ class Settings(BaseSettings):
 
     github_token: str
 
+    # Optional overrides for testing
+    test_repo: str | None = None
+    date_range_start: str | None = None
+    date_range_end: str | None = None
 
-# Test repository for Phase 1
-TEST_REPO = "fastapi/fastapi"
 
-# Analysis date range
-DATE_RANGE = ("2020-01", "2025-10")
+# Defaults
+_DEFAULT_TEST_REPO = "fastapi/fastapi"
+_DEFAULT_DATE_RANGE = ("2020-01", "2025-10")
+
+# Load settings and apply overrides
+_settings = Settings()
+TEST_REPO = _settings.test_repo or _DEFAULT_TEST_REPO
+DATE_RANGE = (
+    _settings.date_range_start or _DEFAULT_DATE_RANGE[0],
+    _settings.date_range_end or _DEFAULT_DATE_RANGE[1],
+)
 
 # Primary breakpoint for before/after analysis
 PRIMARY_BREAKPOINT = "2022-10"
