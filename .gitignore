@@ -1,0 +1,22 @@
+# Environment
+.env
+.env.local
+.venv/
+
+# Data
+data/*.db
+data/*.sqlite
+
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
