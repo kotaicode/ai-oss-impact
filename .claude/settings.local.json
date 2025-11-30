@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv sync:*)",
+      "Bash(uv run:*)",
+      "Bash(uv run pre-commit install:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

@@ -28,7 +28,9 @@ CREATE TABLE IF NOT EXISTS repos (
     cluster TEXT NOT NULL,
     stars INTEGER NOT NULL,
     created_at DATETIME NOT NULL,
-    collected_at DATETIME NOT NULL
+    collected_at DATETIME NOT NULL,
+    collection_status TEXT DEFAULT 'pending',
+    last_error TEXT
 );
 
 CREATE TABLE IF NOT EXISTS commits_monthly (
@@ -102,6 +104,29 @@ CREATE INDEX IF NOT EXISTS idx_issues_monthly_repo ON issues_monthly(repo_id);
 CREATE INDEX IF NOT EXISTS idx_issues_monthly_month ON issues_monthly(month);
 CREATE INDEX IF NOT EXISTS idx_releases_repo ON releases(repo_id);
 CREATE INDEX IF NOT EXISTS idx_contributors_repo ON contributors(repo_id);
+
+CREATE TABLE IF NOT EXISTS collection_progress (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    repo_id INTEGER NOT NULL,
+    data_type TEXT NOT NULL,
+    last_completed_month TEXT,
+    items_processed INTEGER DEFAULT 0,
+    state_json TEXT,
+    updated_at DATETIME NOT NULL,
+    UNIQUE (repo_id, data_type),
+    FOREIGN KEY (repo_id) REFERENCES repos(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_collection_progress_repo ON collection_progress(repo_id);
+
+CREATE TABLE IF NOT EXISTS repo_clones (
+    repo_id INTEGER PRIMARY KEY,
+    repo_path TEXT NOT NULL,
+    cloned_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    default_branch TEXT DEFAULT 'main',
+    FOREIGN KEY (repo_id) REFERENCES repos(id)
+);
 """
 
 
@@ -121,11 +146,30 @@ def get_connection() -> Generator[sqlite3.Connection]:
         conn.close()
 
 
+def _migrate_add_status_columns(conn: sqlite3.Connection) -> None:
+    """Add status columns to repos table if they don't exist.
+
+    This handles migration for existing databases created before Phase 3.
+    """
+    try:
+        conn.execute(
+            "ALTER TABLE repos ADD COLUMN collection_status TEXT DEFAULT 'pending'"
+        )
+    except sqlite3.OperationalError:
+        pass  # Column already exists
+
+    try:
+        conn.execute("ALTER TABLE repos ADD COLUMN last_error TEXT")
+    except sqlite3.OperationalError:
+        pass  # Column already exists
+
+
 def init_db() -> None:
     """Initialize database schema."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with get_connection() as conn:
         conn.executescript(SCHEMA)
+        _migrate_add_status_columns(conn)
         conn.commit()
 
 
@@ -469,3 +513,270 @@ def get_contributors_df(repo_id: int) -> pd.DataFrame:
             conn,
             params=(repo_id,),
         )
+
+
+# --- Collection Status Management ---
+
+
+def update_repo_status(repo_id: int, status: str, error: str | None = None) -> None:
+    """Update collection status for a repo.
+
+    Args:
+        repo_id: Repository ID
+        status: One of 'pending', 'in_progress', 'completed', 'failed'
+        error: Error message (only used when status='failed')
+    """
+    with get_connection() as conn:
+        if error:
+            conn.execute(
+                "UPDATE repos SET collection_status = ?, last_error = ? WHERE id = ?",
+                (status, error, repo_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE repos SET collection_status = ?, last_error = NULL WHERE id = ?",
+                (status, repo_id),
+            )
+        conn.commit()
+
+
+def get_repos_by_status(status: str) -> list[dict]:
+    """Get all repos with given status.
+
+    Args:
+        status: One of 'pending', 'in_progress', 'completed', 'failed'
+
+    Returns:
+        List of repo dicts with id, full_name, cluster, last_error
+    """
+    with get_connection() as conn:
+        cursor = conn.execute(
+            """
+            SELECT id, full_name, cluster, collection_status, last_error
+            FROM repos WHERE collection_status = ?
+            ORDER BY full_name
+            """,
+            (status,),
+        )
+        return [dict(row) for row in cursor.fetchall()]
+
+
+def get_collection_summary() -> dict:
+    """Get counts by collection status.
+
+    Returns:
+        Dict like {'pending': 5, 'in_progress': 0, 'completed': 15, 'failed': 2}
+    """
+    with get_connection() as conn:
+        cursor = conn.execute(
+            """
+            SELECT collection_status, COUNT(*) as count
+            FROM repos
+            GROUP BY collection_status
+            """
+        )
+        result = {row["collection_status"]: row["count"] for row in cursor.fetchall()}
+
+        # Ensure all statuses are present
+        for status in ["pending", "in_progress", "completed", "failed"]:
+            if status not in result:
+                result[status] = 0
+
+        return result
+
+
+def ensure_repo_exists(full_name: str) -> int:
+    """Ensure a repo exists in the database with pending status.
+
+    Creates a minimal repo entry if it doesn't exist.
+    Used by collect_all.py to pre-register repos before collection.
+
+    Args:
+        full_name: Repository full name (e.g., "owner/repo")
+
+    Returns:
+        Repository ID
+    """
+    from .config import get_cluster
+
+    repo_id = get_repo_id(full_name)
+    if repo_id:
+        return repo_id
+
+    # Create minimal entry - will be updated during collection
+    with get_connection() as conn:
+        cursor = conn.execute(
+            """
+            INSERT INTO repos (
+                full_name, language, cluster, stars, created_at, collected_at,
+                collection_status
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            RETURNING id
+            """,
+            (
+                full_name,
+                None,  # language unknown until collection
+                get_cluster(full_name),
+                0,  # stars unknown until collection
+                datetime.now().isoformat(),
+                datetime.now().isoformat(),
+                "pending",
+            ),
+        )
+        row = cursor.fetchone()
+        conn.commit()
+        return row[0]
+
+
+# --- Collection Progress Tracking ---
+
+
+def get_collection_progress(repo_id: int, data_type: str) -> dict | None:
+    """Get collection progress for a specific data type.
+
+    Args:
+        repo_id: Repository ID
+        data_type: One of 'commits', 'prs', 'issues', 'releases', 'contributors'
+
+    Returns:
+        Dict with last_completed_month, items_processed, state_json or None
+    """
+    with get_connection() as conn:
+        cursor = conn.execute(
+            """
+            SELECT last_completed_month, items_processed, state_json
+            FROM collection_progress
+            WHERE repo_id = ? AND data_type = ?
+            """,
+            (repo_id, data_type),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return None
+        return {
+            "last_completed_month": row["last_completed_month"],
+            "items_processed": row["items_processed"],
+            "state_json": row["state_json"],
+        }
+
+
+def update_collection_progress(
+    repo_id: int,
+    data_type: str,
+    last_completed_month: str | None = None,
+    items_processed: int = 0,
+    state_json: str | None = None,
+) -> None:
+    """Update collection progress for a specific data type.
+
+    Args:
+        repo_id: Repository ID
+        data_type: One of 'commits', 'prs', 'issues', 'releases', 'contributors'
+        last_completed_month: Last fully completed month (YYYY-MM format)
+        items_processed: Total items processed so far
+        state_json: JSON string with cross-month state (e.g., known_contributors)
+    """
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO collection_progress (
+                repo_id, data_type, last_completed_month, items_processed, state_json, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(repo_id, data_type) DO UPDATE SET
+                last_completed_month = excluded.last_completed_month,
+                items_processed = excluded.items_processed,
+                state_json = excluded.state_json,
+                updated_at = excluded.updated_at
+            """,
+            (
+                repo_id,
+                data_type,
+                last_completed_month,
+                items_processed,
+                state_json,
+                datetime.now().isoformat(),
+            ),
+        )
+        conn.commit()
+
+
+def clear_collection_progress(repo_id: int, data_type: str | None = None) -> None:
+    """Clear collection progress on successful completion.
+
+    Args:
+        repo_id: Repository ID
+        data_type: Specific data type to clear, or None to clear all for repo
+    """
+    with get_connection() as conn:
+        if data_type:
+            conn.execute(
+                "DELETE FROM collection_progress WHERE repo_id = ? AND data_type = ?",
+                (repo_id, data_type),
+            )
+        else:
+            conn.execute(
+                "DELETE FROM collection_progress WHERE repo_id = ?",
+                (repo_id,),
+            )
+        conn.commit()
+
+
+# --- Repo Clone Tracking ---
+
+
+def get_repo_clone(repo_id: int) -> dict | None:
+    """Get clone info for a repository.
+
+    Returns dict with repo_path, cloned_at, updated_at, default_branch or None.
+    """
+    with get_connection() as conn:
+        cursor = conn.execute(
+            """
+            SELECT repo_path, cloned_at, updated_at, default_branch
+            FROM repo_clones WHERE repo_id = ?
+            """,
+            (repo_id,),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return None
+        return {
+            "repo_path": row["repo_path"],
+            "cloned_at": datetime.fromisoformat(row["cloned_at"]),
+            "updated_at": datetime.fromisoformat(row["updated_at"]),
+            "default_branch": row["default_branch"],
+        }
+
+
+def upsert_repo_clone(
+    repo_id: int,
+    repo_path: str,
+    default_branch: str = "main",
+) -> None:
+    """Insert or update repo clone info."""
+    now = datetime.now().isoformat()
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO repo_clones (repo_id, repo_path, cloned_at, updated_at, default_branch)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(repo_id) DO UPDATE SET
+                repo_path = excluded.repo_path,
+                updated_at = excluded.updated_at,
+                default_branch = excluded.default_branch
+            """,
+            (repo_id, repo_path, now, now, default_branch),
+        )
+        conn.commit()
+
+
+def update_repo_clone_timestamp(repo_id: int) -> None:
+    """Update the updated_at timestamp for a repo clone."""
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE repo_clones SET updated_at = ? WHERE repo_id = ?",
+            (datetime.now().isoformat(), repo_id),
+        )
+        conn.commit()

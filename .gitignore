@@ -7,6 +7,12 @@
 data/*.db
 data/*.sqlite
 
+# Generated output (large files)
+output/charts/*.html
+
+# Cloned repositories
+repos/
+
 # Python
 __pycache__/
 *.py[cod]

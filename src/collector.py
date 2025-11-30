@@ -27,6 +27,7 @@ Conservative estimate: 50,000-100,000 API calls for full cohort
 At 5,000/hour limit: 10-20 hours of collection time
 """
 
+import json
 import logging
 import re
 import time
@@ -47,7 +48,11 @@ from .models import (
     RepoInfo,
 )
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)-8s | %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
 logger = logging.getLogger(__name__)
 
 # Compile regex pattern for AI keywords (case-insensitive)
@@ -108,10 +113,34 @@ def get_github_client() -> Github:
     return Github(settings.github_token)
 
 
-def check_rate_limit(gh: Github) -> None:
-    """Check rate limit and sleep if necessary."""
+# Rate limit cache to avoid excessive API calls
+_rate_limit_cache: dict = {"last_check": 0.0, "remaining": 5000, "reset_time": 0}
+
+
+def check_rate_limit(gh: Github, force: bool = False) -> None:
+    """Check rate limit and sleep if necessary.
+
+    Uses time-based caching to avoid excessive API calls. Only checks
+    every 30 seconds unless forced or remaining is low.
+    """
+    global _rate_limit_cache
+
+    now = time.time()
+    # Only check every 30 seconds OR if we think we're low OR forced
+    if (
+        not force
+        and (now - _rate_limit_cache["last_check"] < 30)
+        and _rate_limit_cache["remaining"] > 200
+    ):
+        return
+
     remaining, limit = gh.rate_limiting
     reset_time = gh.rate_limiting_resettime
+
+    # Update cache
+    _rate_limit_cache["last_check"] = now
+    _rate_limit_cache["remaining"] = remaining
+    _rate_limit_cache["reset_time"] = reset_time
 
     if remaining < 100:
         sleep_time = max(0, reset_time - time.time()) + 10
@@ -120,6 +149,11 @@ def check_rate_limit(gh: Github) -> None:
             f"Sleeping for {sleep_time:.0f} seconds..."
         )
         time.sleep(sleep_time)
+
+
+def get_cached_rate_limit() -> int:
+    """Get the cached rate limit remaining count."""
+    return _rate_limit_cache["remaining"]
 
 
 def handle_rate_limit(func):
@@ -159,18 +193,41 @@ def has_ai_mention(text: str | None) -> bool:
 
 
 @handle_rate_limit
-def fetch_repo_metadata(gh: Github, repo_name: str) -> RepoInfo:
-    """Fetch repository metadata."""
-    check_rate_limit(gh)
+def fetch_repo_metadata(gh: Github, repo_name: str) -> tuple[RepoInfo, Repository]:
+    """Fetch repository metadata and return both info and repo object.
+
+    Returns:
+        Tuple of (RepoInfo, Repository) - reuse the Repository object for subsequent calls.
+    """
+    check_rate_limit(gh, force=True)  # Force check at start
     repo = gh.get_repo(repo_name)
 
-    return RepoInfo(
+    info = RepoInfo(
         full_name=repo.full_name,
         language=repo.language,
         cluster=get_cluster(repo_name),
         stars=repo.stargazers_count,
         created_at=repo.created_at,
         collected_at=datetime.now(),
+    )
+    return info, repo
+
+
+def _build_commits_monthly_model(
+    repo_id: int, month: str, data: dict
+) -> CommitsMonthly:
+    """Build CommitsMonthly model from aggregated data."""
+    files_list = data["files_changed"]
+    avg_files = sum(files_list) / len(files_list) if files_list else 0.0
+    return CommitsMonthly(
+        repo_id=repo_id,
+        month=month,
+        commit_count=data["commit_count"],
+        unique_authors=len(data["authors"]),
+        lines_added=data["lines_added"],
+        lines_deleted=data["lines_deleted"],
+        avg_files_changed=round(avg_files, 2),
+        ai_mention_count=data["ai_mentions"],
     )
 
 
@@ -182,10 +239,22 @@ def fetch_commits_monthly(
     start_month: str = DATE_RANGE[0],
     end_month: str = DATE_RANGE[1],
 ) -> list[CommitsMonthly]:
-    """Fetch and aggregate commits by month."""
-    logger.info(
-        f"[COMMITS] Fetching {repo.full_name} ({start_month} to {end_month})..."
-    )
+    """Fetch and aggregate commits by month with per-month checkpointing."""
+    from . import storage
+
+    # Check for existing progress (resume support)
+    progress = storage.get_collection_progress(repo_id, "commits")
+    resume_month = progress["last_completed_month"] if progress else None
+
+    if resume_month:
+        logger.info(
+            f"[COMMITS] Resuming {repo.full_name} from {resume_month} "
+            f"({start_month} to {end_month})..."
+        )
+    else:
+        logger.info(
+            f"[COMMITS] Fetching {repo.full_name} ({start_month} to {end_month})..."
+        )
 
     # Monthly aggregation containers
     monthly_data: dict[str, dict] = defaultdict(
@@ -206,6 +275,7 @@ def fetch_commits_monthly(
     commits = repo.get_commits(since=start_dt, until=end_dt)
     total_processed = 0
     last_month_seen = ""
+    saved_months: set[str] = set()
 
     for commit in commits:
         check_rate_limit(gh)
@@ -218,13 +288,31 @@ def fetch_commits_monthly(
         if not (start_month <= month <= end_month):
             continue
 
-        # Log when we move to a new month
-        if month != last_month_seen:
-            if last_month_seen:
-                remaining, _ = gh.rate_limiting
-                logger.info(f"  [{last_month_seen}] done | API remaining: {remaining}")
-            last_month_seen = month
+        # Skip already-completed months (resume support)
+        # Commits come newest-first, so skip months >= resume_month
+        # (resume_month was fully saved before we moved to the next month)
+        if resume_month and month >= resume_month:
+            continue
 
+        # When month changes (commits are newest-first), save the previous month
+        if month != last_month_seen and last_month_seen:
+            # Previous month is now complete - save it and checkpoint
+            if last_month_seen not in saved_months and last_month_seen in monthly_data:
+                model = _build_commits_monthly_model(
+                    repo_id, last_month_seen, monthly_data[last_month_seen]
+                )
+                storage.upsert_commits_monthly([model])
+                storage.update_collection_progress(
+                    repo_id, "commits", last_month_seen, total_processed
+                )
+                saved_months.add(last_month_seen)
+                del monthly_data[last_month_seen]  # Free memory
+
+                logger.info(
+                    f"  [{last_month_seen}] saved | API remaining: {get_cached_rate_limit()}"
+                )
+
+        last_month_seen = month
         data = monthly_data[month]
         data["commit_count"] += 1
 
@@ -249,37 +337,47 @@ def fetch_commits_monthly(
 
         total_processed += 1
         if total_processed % 100 == 0:
-            remaining, _ = gh.rate_limiting
             print(
-                f"\r  Commits: {total_processed} processed | API: {remaining}", end=""
+                f"\r  Commits: {total_processed} processed | API: {get_cached_rate_limit()}",
+                end="",
             )
 
     print()  # Newline after progress
-    logger.info(
-        f"[COMMITS] Done: {total_processed} commits across {len(monthly_data)} months"
-    )
 
-    # Convert to list of CommitsMonthly
+    # Save any remaining months
     result = []
     for month in sorted(monthly_data.keys()):
-        data = monthly_data[month]
-        files_list = data["files_changed"]
-        avg_files = sum(files_list) / len(files_list) if files_list else 0.0
+        if month not in saved_months:
+            model = _build_commits_monthly_model(repo_id, month, monthly_data[month])
+            storage.upsert_commits_monthly([model])
+            result.append(model)
 
-        result.append(
-            CommitsMonthly(
-                repo_id=repo_id,
-                month=month,
-                commit_count=data["commit_count"],
-                unique_authors=len(data["authors"]),
-                lines_added=data["lines_added"],
-                lines_deleted=data["lines_deleted"],
-                avg_files_changed=round(avg_files, 2),
-                ai_mention_count=data["ai_mentions"],
-            )
-        )
+    # Clear progress on successful completion
+    storage.clear_collection_progress(repo_id, "commits")
+
+    logger.info(
+        f"[COMMITS] Done: {total_processed} commits across "
+        f"{len(saved_months) + len(monthly_data)} months"
+    )
 
     return result
+
+
+def _build_prs_monthly_model(repo_id: int, month: str, data: dict) -> PRsMonthly:
+    """Build PRsMonthly model from aggregated data."""
+    merge_times = data["merge_times"]
+    avg_merge = sum(merge_times) / len(merge_times) if merge_times else None
+    return PRsMonthly(
+        repo_id=repo_id,
+        month=month,
+        opened_count=data["opened"],
+        merged_count=data["merged"],
+        closed_not_merged_count=data["closed_not_merged"],
+        avg_time_to_merge_days=round(avg_merge, 2) if avg_merge else None,
+        first_time_contributor_prs=data["first_timer_prs"],
+        first_time_contributor_merged=data["first_timer_merged"],
+        ai_mention_count=data["ai_mentions"],
+    )
 
 
 @handle_rate_limit
@@ -289,12 +387,42 @@ def fetch_prs_monthly(
     repo_id: int,
     start_month: str = DATE_RANGE[0],
     end_month: str = DATE_RANGE[1],
-) -> list[PRsMonthly]:
-    """Fetch and aggregate pull requests by month."""
-    logger.info(f"[PRs] Fetching {repo.full_name} ({start_month} to {end_month})...")
+) -> tuple[list[PRsMonthly], dict[str, dict]]:
+    """Fetch and aggregate pull requests by month with per-month checkpointing.
 
-    # Track first-time contributors
+    Also collects contributor data to avoid duplicate PR fetch.
+
+    Returns:
+        Tuple of (prs_monthly_list, contributors_dict)
+        contributors_dict: {username: {"first_date": datetime, "pr_count": int}}
+    """
+    from . import storage
+
+    # Check for existing progress (resume support)
+    progress = storage.get_collection_progress(repo_id, "prs")
+    resume_month = progress["last_completed_month"] if progress else None
+
+    # Restore known_contributors from state if resuming
     known_contributors: set[str] = set()
+    if progress and progress["state_json"]:
+        try:
+            state = json.loads(progress["state_json"])
+            known_contributors = set(state.get("known_contributors", []))
+        except (json.JSONDecodeError, TypeError) as e:
+            logger.warning(
+                f"Failed to restore known_contributors state: {e}. "
+                "First-timer detection may be inaccurate."
+            )
+
+    if resume_month:
+        logger.info(
+            f"[PRs] Resuming {repo.full_name} from {resume_month} "
+            f"(restored {len(known_contributors)} known contributors)..."
+        )
+    else:
+        logger.info(
+            f"[PRs] Fetching {repo.full_name} ({start_month} to {end_month})..."
+        )
 
     # Monthly aggregation
     monthly_data: dict[str, dict] = defaultdict(
@@ -309,10 +437,28 @@ def fetch_prs_monthly(
         }
     )
 
-    # Get all PRs sorted by creation date
+    # Track contributor data: username -> {first_date, pr_count}
+    # This eliminates the need for a separate fetch_contributors call
+    contributor_data: dict[str, dict] = {}
+
+    # Get all PRs sorted by creation date (ascending = oldest first)
     prs = repo.get_pulls(state="all", sort="created", direction="asc")
     total_processed = 0
     in_range_count = 0
+    last_month_seen = ""
+    saved_months: set[str] = set()
+
+    def track_contributor(
+        username: str, pr_created_at: datetime, pr_month: str
+    ) -> None:
+        """Track contributor data from PR."""
+        if username not in contributor_data:
+            contributor_data[username] = {"first_date": pr_created_at, "pr_count": 0}
+        elif pr_created_at < contributor_data[username]["first_date"]:
+            contributor_data[username]["first_date"] = pr_created_at
+        # Count PRs in range
+        if start_month <= pr_month <= end_month:
+            contributor_data[username]["pr_count"] += 1
 
     for pr in prs:
         check_rate_limit(gh)
@@ -322,23 +468,62 @@ def fetch_prs_monthly(
             continue
 
         month = get_month(created_at)
+
+        # Track contributor for ALL PRs (needed for accurate first_date)
+        if pr.user:
+            track_contributor(pr.user.login, created_at, month)
+            known_contributors.add(pr.user.login)
+
+        # PRs outside date range: skip monthly aggregation
         if not (start_month <= month <= end_month):
-            # Still track contributor even if outside date range
-            if pr.user:
-                known_contributors.add(pr.user.login)
             total_processed += 1
             continue
 
+        # Skip already-completed months
+        # PRs come oldest-first, so skip months <= resume_month
+        # (resume_month was fully saved before we moved to the next month)
+        if resume_month and month <= resume_month:
+            total_processed += 1
+            continue
+
+        # When month changes (PRs are oldest-first), save the previous month
+        if month != last_month_seen and last_month_seen:
+            if last_month_seen not in saved_months and last_month_seen in monthly_data:
+                model = _build_prs_monthly_model(
+                    repo_id, last_month_seen, monthly_data[last_month_seen]
+                )
+                storage.upsert_prs_monthly([model])
+                # Save known_contributors in state for resume
+                state_json = json.dumps(
+                    {"known_contributors": list(known_contributors)}
+                )
+                storage.update_collection_progress(
+                    repo_id, "prs", last_month_seen, total_processed, state_json
+                )
+                saved_months.add(last_month_seen)
+                del monthly_data[last_month_seen]
+
+                logger.info(
+                    f"  [{last_month_seen}] saved | API remaining: {get_cached_rate_limit()}"
+                )
+
+        last_month_seen = month
         in_range_count += 1
         data = monthly_data[month]
         data["opened"] += 1
 
-        # Check if first-time contributor (for PRs in range)
+        # Check if first-time contributor BEFORE adding to known_contributors
         is_first_timer = False
         if pr.user and pr.user.login not in known_contributors:
             is_first_timer = True
             data["first_timer_prs"] += 1
             known_contributors.add(pr.user.login)
+        elif pr.user:
+            known_contributors.add(pr.user.login)
+
+        # Track first-timer merged
+        if is_first_timer and pr.merged:
+            data["first_timer_merged"] += 1
 
         # AI mention check
         title = pr.title or ""
@@ -349,8 +534,6 @@ def fetch_prs_monthly(
         # Merge status
         if pr.merged:
             data["merged"] += 1
-            if is_first_timer:
-                data["first_timer_merged"] += 1
 
             # Time to merge
             if pr.merged_at and created_at:
@@ -361,40 +544,76 @@ def fetch_prs_monthly(
 
         total_processed += 1
         if total_processed % 100 == 0:
-            remaining, _ = gh.rate_limiting
             print(
-                f"\r  PRs: {total_processed} scanned, {in_range_count} in range | API: {remaining}",
+                f"\r  PRs: {total_processed} scanned, {in_range_count} in range | API: {get_cached_rate_limit()}",
                 end="",
             )
 
     print()  # Newline after progress
-    logger.info(
-        f"[PRs] Done: {in_range_count} PRs in range (scanned {total_processed} total) "
-        f"across {len(monthly_data)} months"
-    )
 
-    # Convert to list of PRsMonthly
+    # Save any remaining months
     result = []
     for month in sorted(monthly_data.keys()):
-        data = monthly_data[month]
-        merge_times = data["merge_times"]
-        avg_merge = sum(merge_times) / len(merge_times) if merge_times else None
+        if month not in saved_months:
+            model = _build_prs_monthly_model(repo_id, month, monthly_data[month])
+            storage.upsert_prs_monthly([model])
+            result.append(model)
 
+    # Clear progress on successful completion
+    storage.clear_collection_progress(repo_id, "prs")
+
+    logger.info(
+        f"[PRs] Done: {in_range_count} PRs in range (scanned {total_processed} total) "
+        f"across {len(saved_months) + len(monthly_data)} months | "
+        f"{len(contributor_data)} contributors tracked"
+    )
+
+    return result, contributor_data
+
+
+def build_contributors_from_pr_data(
+    repo_id: int,
+    contributor_data: dict[str, dict],
+) -> list[Contributor]:
+    """Build Contributor models from PR tracking data.
+
+    Args:
+        repo_id: Database ID for the repo
+        contributor_data: Dict of {username: {"first_date": datetime, "pr_count": int}}
+
+    Returns:
+        List of Contributor models
+    """
+    ai_era_start = "2022-10"
+    result = []
+
+    for username, data in contributor_data.items():
+        first_month = get_month(data["first_date"])
         result.append(
-            PRsMonthly(
+            Contributor(
                 repo_id=repo_id,
-                month=month,
-                opened_count=data["opened"],
-                merged_count=data["merged"],
-                closed_not_merged_count=data["closed_not_merged"],
-                avg_time_to_merge_days=round(avg_merge, 2) if avg_merge else None,
-                first_time_contributor_prs=data["first_timer_prs"],
-                first_time_contributor_merged=data["first_timer_merged"],
-                ai_mention_count=data["ai_mentions"],
+                username=username,
+                first_contribution_date=data["first_date"],
+                total_prs=data["pr_count"],
+                is_ai_era_joiner=first_month >= ai_era_start,
             )
         )
 
     return result
+
+
+def _build_issues_monthly_model(repo_id: int, month: str, data: dict) -> IssuesMonthly:
+    """Build IssuesMonthly model from aggregated data."""
+    close_times = data["close_times"]
+    avg_close = sum(close_times) / len(close_times) if close_times else None
+    return IssuesMonthly(
+        repo_id=repo_id,
+        month=month,
+        opened_count=data["opened"],
+        closed_count=data["closed"],
+        avg_time_to_close_days=round(avg_close, 2) if avg_close else None,
+        ai_mention_count=data["ai_mentions"],
+    )
 
 
 @handle_rate_limit
@@ -405,8 +624,22 @@ def fetch_issues_monthly(
     start_month: str = DATE_RANGE[0],
     end_month: str = DATE_RANGE[1],
 ) -> list[IssuesMonthly]:
-    """Fetch and aggregate issues by month."""
-    logger.info(f"[ISSUES] Fetching {repo.full_name} ({start_month} to {end_month})...")
+    """Fetch and aggregate issues by month with per-month checkpointing."""
+    from . import storage
+
+    # Check for existing progress (resume support)
+    progress = storage.get_collection_progress(repo_id, "issues")
+    resume_month = progress["last_completed_month"] if progress else None
+
+    if resume_month:
+        logger.info(
+            f"[ISSUES] Resuming {repo.full_name} from {resume_month} "
+            f"({start_month} to {end_month})..."
+        )
+    else:
+        logger.info(
+            f"[ISSUES] Fetching {repo.full_name} ({start_month} to {end_month})..."
+        )
 
     # Monthly aggregation
     monthly_data: dict[str, dict] = defaultdict(
@@ -422,6 +655,8 @@ def fetch_issues_monthly(
     issues = repo.get_issues(state="all", sort="created", direction="asc")
     total_processed = 0
     in_range_count = 0
+    last_month_seen = ""
+    saved_months: set[str] = set()
 
     for issue in issues:
         check_rate_limit(gh)
@@ -442,6 +677,31 @@ def fetch_issues_monthly(
             total_processed += 1
             continue
 
+        # Skip already-completed months (resume support)
+        # Issues come oldest-first, so skip months <= resume_month
+        # (resume_month was fully saved before we moved to the next month)
+        if resume_month and month <= resume_month:
+            total_processed += 1
+            continue
+
+        # When month changes (issues are oldest-first), save the previous month
+        if month != last_month_seen and last_month_seen:
+            if last_month_seen not in saved_months and last_month_seen in monthly_data:
+                model = _build_issues_monthly_model(
+                    repo_id, last_month_seen, monthly_data[last_month_seen]
+                )
+                storage.upsert_issues_monthly([model])
+                storage.update_collection_progress(
+                    repo_id, "issues", last_month_seen, total_processed
+                )
+                saved_months.add(last_month_seen)
+                del monthly_data[last_month_seen]
+
+                logger.info(
+                    f"  [{last_month_seen}] saved | API remaining: {get_cached_rate_limit()}"
+                )
+
+        last_month_seen = month
         in_range_count += 1
         data = monthly_data[month]
         data["opened"] += 1
@@ -460,35 +720,28 @@ def fetch_issues_monthly(
 
         total_processed += 1
         if total_processed % 200 == 0:
-            remaining, _ = gh.rate_limiting
             print(
-                f"\r  Issues: {total_processed} scanned, {in_range_count} in range | API: {remaining}",
+                f"\r  Issues: {total_processed} scanned, {in_range_count} in range | API: {get_cached_rate_limit()}",
                 end="",
             )
 
     print()
-    logger.info(
-        f"[ISSUES] Done: {in_range_count} issues in range "
-        f"across {len(monthly_data)} months"
-    )
 
-    # Convert to list of IssuesMonthly
+    # Save any remaining months
     result = []
     for month in sorted(monthly_data.keys()):
-        data = monthly_data[month]
-        close_times = data["close_times"]
-        avg_close = sum(close_times) / len(close_times) if close_times else None
+        if month not in saved_months:
+            model = _build_issues_monthly_model(repo_id, month, monthly_data[month])
+            storage.upsert_issues_monthly([model])
+            result.append(model)
 
-        result.append(
-            IssuesMonthly(
-                repo_id=repo_id,
-                month=month,
-                opened_count=data["opened"],
-                closed_count=data["closed"],
-                avg_time_to_close_days=round(avg_close, 2) if avg_close else None,
-                ai_mention_count=data["ai_mentions"],
-            )
-        )
+    # Clear progress on successful completion
+    storage.clear_collection_progress(repo_id, "issues")
+
+    logger.info(
+        f"[ISSUES] Done: {in_range_count} issues in range "
+        f"across {len(saved_months) + len(monthly_data)} months"
+    )
 
     return result
 
@@ -499,25 +752,39 @@ def fetch_releases(
     repo: Repository,
     repo_id: int,
 ) -> list[Release]:
-    """Fetch all releases."""
+    """Fetch all releases with incremental saving."""
+    from . import storage
+
     logger.info(f"[RELEASES] Fetching {repo.full_name}...")
 
     check_rate_limit(gh)
     releases = repo.get_releases()
     result = []
+    count = 0
 
     for release in releases:
         if not release.published_at:
             continue
 
-        result.append(
-            Release(
-                repo_id=repo_id,
-                tag_name=release.tag_name,
-                published_at=release.published_at,
-                month=get_month(release.published_at),
-            )
+        model = Release(
+            repo_id=repo_id,
+            tag_name=release.tag_name,
+            published_at=release.published_at,
+            month=get_month(release.published_at),
         )
+        # Save each release immediately (idempotent upsert)
+        storage.upsert_releases([model])
+        result.append(model)
+        count += 1
+
+        # Update progress periodically
+        if count % 50 == 0:
+            storage.update_collection_progress(
+                repo_id, "releases", items_processed=count
+            )
+
+    # Clear progress on completion
+    storage.clear_collection_progress(repo_id, "releases")
 
     logger.info(f"[RELEASES] Done: {len(result)} releases")
     return result
@@ -531,17 +798,33 @@ def fetch_contributors(
     start_month: str = DATE_RANGE[0],
     end_month: str = DATE_RANGE[1],
 ) -> list[Contributor]:
-    """Fetch contributors via PRs (first PR = first contribution)."""
+    """Fetch contributors via PRs with incremental saving.
+
+    DEPRECATED: Use build_contributors_from_pr_data() with data from fetch_prs_monthly()
+    instead. This function fetches all PRs again, which is wasteful.
+    """
+    import warnings
+
+    warnings.warn(
+        "fetch_contributors is deprecated. Use build_contributors_from_pr_data() "
+        "with contributor_data from fetch_prs_monthly() instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    from . import storage
+
     logger.info(
         f"[CONTRIBUTORS] Fetching {repo.full_name} ({start_month} to {end_month})..."
     )
 
     # Track contributors: username -> {first_date, pr_count}
     contributors: dict[str, dict] = {}
+    ai_era_start = "2022-10"
 
     # Get all PRs to track contributor history
     prs = repo.get_pulls(state="all", sort="created", direction="asc")
     total_processed = 0
+    last_save_count = 0
 
     for pr in prs:
         check_rate_limit(gh)
@@ -570,22 +853,38 @@ def fetch_contributors(
             contributors[username]["pr_count"] += 1
 
         total_processed += 1
+
+        # Save contributors periodically (every 500 PRs)
         if total_processed % 500 == 0:
-            remaining, _ = gh.rate_limiting
             print(
                 f"\r  Contributors: {total_processed} PRs scanned, "
-                f"{len(contributors)} unique | API: {remaining}",
+                f"{len(contributors)} unique | API: {get_cached_rate_limit()}",
                 end="",
             )
 
-    print()
-    logger.info(
-        f"[CONTRIBUTORS] Done: {len(contributors)} unique contributors "
-        f"from {total_processed} PRs"
-    )
+            # Save new contributors incrementally
+            if len(contributors) > last_save_count:
+                batch = []
+                for uname, data in contributors.items():
+                    first_month = get_month(data["first_date"])
+                    batch.append(
+                        Contributor(
+                            repo_id=repo_id,
+                            username=uname,
+                            first_contribution_date=data["first_date"],
+                            total_prs=data["pr_count"],
+                            is_ai_era_joiner=first_month >= ai_era_start,
+                        )
+                    )
+                storage.upsert_contributors(batch)
+                storage.update_collection_progress(
+                    repo_id, "contributors", items_processed=len(contributors)
+                )
+                last_save_count = len(contributors)
 
-    # Convert to list of Contributor
-    ai_era_start = "2022-10"
+    print()
+
+    # Final save of all contributors
     result = []
     for username, data in contributors.items():
         first_month = get_month(data["first_date"])
@@ -598,6 +897,16 @@ def fetch_contributors(
                 is_ai_era_joiner=first_month >= ai_era_start,
             )
         )
+
+    storage.upsert_contributors(result)
+
+    # Clear progress on completion
+    storage.clear_collection_progress(repo_id, "contributors")
+
+    logger.info(
+        f"[CONTRIBUTORS] Done: {len(contributors)} unique contributors "
+        f"from {total_processed} PRs"
+    )
 
     return result
 
@@ -652,7 +961,9 @@ def collect_repo(
     force_refresh: bool = False,
     max_age_days: int = 7,
 ) -> dict:
-    """Collect data for a single repository with smart caching.
+    """Collect data for a single repository using hybrid local git + API approach.
+
+    Uses local git clone for commits and releases (fast), API for PRs/Issues (GitHub-only).
 
     Args:
         repo_name: Full repository name (e.g., "fastapi/fastapi")
@@ -666,8 +977,7 @@ def collect_repo(
         - api_stats: Detailed API usage statistics (if not cached)
         - Data counts: commits, PRs, issues, releases, contributors
     """
-    # Import here to avoid circular imports
-    from . import storage
+    from . import git_collector, storage
 
     storage.init_db()
 
@@ -678,8 +988,8 @@ def collect_repo(
         repo_id, collected_at, latest_month = collection_info
         age = datetime.now() - collected_at
 
-        # Fresh data - use cache
-        if age.days < max_age_days:
+        # Fresh data - use cache (only if we have actual data)
+        if age.days < max_age_days and latest_month is not None:
             logger.info(
                 f"Using cached data for {repo_name} (collected {age.days} days ago)"
             )
@@ -714,36 +1024,61 @@ def collect_repo(
         f"[API] Starting collection | Rate limit: {stats.start_remaining}/5000 remaining"
     )
 
-    # Fetch repo metadata
-    repo_info = fetch_repo_metadata(gh, repo_name)
+    # Fetch repo metadata first to get repo_id (API - 1 call, reuses repo object)
+    repo_info, repo = fetch_repo_metadata(gh, repo_name)
     repo_id = storage.upsert_repo(repo_info)
+    storage.update_repo_status(repo_id, "in_progress")
 
-    # Get repository object for further queries
-    repo = gh.get_repo(repo_name)
+    try:
+        # === LOCAL GIT: Commits and Releases (fast!) ===
 
-    # Fetch and store commits
-    commits = fetch_commits_monthly(gh, repo, repo_id, start_month, end_month)
-    storage.upsert_commits_monthly(commits)
-    stats.commits_processed = sum(c.commit_count for c in commits)
+        # Ensure repo is cloned/updated locally
+        repo_path = git_collector.ensure_repo_cloned(
+            repo_name, repo_id, max_age_days, force_refresh
+        )
 
-    # Fetch and store PRs
-    prs = fetch_prs_monthly(gh, repo, repo_id, start_month, end_month)
-    storage.upsert_prs_monthly(prs)
-    stats.prs_processed = sum(p.opened_count for p in prs)
+        # Fetch commits from LOCAL GIT (no API calls!)
+        commits = git_collector.fetch_commits_from_git(
+            repo_path, repo_id, start_month, end_month
+        )
+        storage.upsert_commits_monthly(commits)
+        stats.commits_processed = sum(c.commit_count for c in commits)
 
-    # Fetch and store issues
-    issues = fetch_issues_monthly(gh, repo, repo_id, start_month, end_month)
-    storage.upsert_issues_monthly(issues)
-    stats.issues_processed = sum(i.opened_count for i in issues)
+        # Fetch releases from LOCAL GIT (no API calls!)
+        releases = git_collector.fetch_releases_from_git(repo_path, repo_id)
+        storage.upsert_releases(releases)
+        stats.releases_processed = len(releases)
 
-    # Fetch and store releases (no date range - get all)
-    releases = fetch_releases(gh, repo, repo_id)
-    storage.upsert_releases(releases)
-    stats.releases_processed = len(releases)
+        # === GITHUB API: PRs, Issues, Contributors ===
+        # Reuse repo object from metadata fetch (no additional API call)
 
-    # Fetch and store contributors (via PRs - reuses PR scan, minimal extra calls)
-    contributors = fetch_contributors(gh, repo, repo_id, start_month, end_month)
-    storage.upsert_contributors(contributors)
+        # Fetch PRs (saves internally with checkpointing, also collects contributor data)
+        prs, contributor_data = fetch_prs_monthly(
+            gh, repo, repo_id, start_month, end_month
+        )
+        stats.prs_processed = sum(p.opened_count for p in prs)
+
+        # Fetch issues (saves internally with checkpointing)
+        issues = fetch_issues_monthly(gh, repo, repo_id, start_month, end_month)
+        stats.issues_processed = sum(i.opened_count for i in issues)
+
+        # Build contributors from PR data (NO API calls - data already collected!)
+        contributors = build_contributors_from_pr_data(repo_id, contributor_data)
+        storage.upsert_contributors(contributors)
+        logger.info(
+            f"[CONTRIBUTORS] Saved {len(contributors)} contributors from PR data"
+        )
+
+        # Collection successful - update status and clear all progress
+        storage.update_repo_status(repo_id, "completed")
+        storage.clear_collection_progress(repo_id)  # Clear all data types
+
+    except Exception as e:
+        # Collection failed - update status with error
+        error_msg = f"{type(e).__name__}: {e}"
+        logger.error(f"Collection failed for {repo_name}: {error_msg}")
+        storage.update_repo_status(repo_id, "failed", error_msg)
+        raise
 
     # Finalize stats
     stats.end_remaining = gh.rate_limiting[0]

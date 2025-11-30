@@ -27,8 +27,10 @@ src/
   storage.py     # SQLite operations (init, upsert, query)
   collector.py   # GitHub API collection with rate limit handling
 notebooks/
-  01_explore_single_repo.ipynb  # Phase 1 single-repo exploration
-scripts/         # CLI tools (future phases)
+  01_explore_single_repo.ipynb  # Phase 2 single-repo exploration
+  02_cohort_overview.ipynb      # Phase 3 cohort validation
+scripts/
+  collect_all.py  # Cohort collection CLI
 data/            # SQLite database (gitignored)
 output/charts/   # Exported visualizations
 ```
@@ -50,6 +52,11 @@ uv run ruff format .
 
 # Run tests
 uv run pytest
+
+# Cohort collection
+uv run python scripts/collect_all.py --dry-run    # Preview repos
+uv run python scripts/collect_all.py              # Collect all
+uv run python scripts/collect_all.py --force-refresh  # Re-fetch all
 ```
 
 ## Key Concepts
@@ -65,6 +72,10 @@ Core tables: `repos`, `commits_monthly`, `prs_monthly`, `issues_monthly`, `relea
 
 All monthly tables have `repo_id` FK and `month` (YYYY-MM format).
 
+The `repos` table tracks collection status:
+- `collection_status`: pending | in_progress | completed | failed
+- `last_error`: Error message for failed collections
+
 ## Environment
 
 Requires `GITHUB_TOKEN` in `.env.local` file for API access.
@@ -73,6 +84,7 @@ Optional overrides in `.env.local`:
 - `TEST_REPO` - Override default test repo (e.g., `hukkin/tomli`)
 - `DATE_RANGE_START` - Override start date (e.g., `2022-01`)
 - `DATE_RANGE_END` - Override end date (e.g., `2024-06`)
+- `COLLECT_REPOS` - Comma-separated list of repos for cohort collection (e.g., `hukkin/tomli,psf/requests`). If not set, uses all repos in `CLUSTER_MAP`.
 
 ## GitHub API Usage
 

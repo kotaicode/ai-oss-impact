@@ -5,6 +5,7 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).parent.parent
+REPOS_DIR = PROJECT_ROOT / "repos"
 
 
 class Settings(BaseSettings):
@@ -21,6 +22,10 @@ class Settings(BaseSettings):
     test_repo: str | None = None
     date_range_start: str | None = None
     date_range_end: str | None = None
+
+    # Override repo list for cohort collection (comma-separated)
+    # Example: "fastapi/fastapi,psf/requests"
+    collect_repos: str | None = None
 
 
 # Defaults
@@ -74,7 +79,7 @@ CLUSTER_MAP = {
     "numpy/numpy": "python-data-ml",
     # Python Web
     "django/django": "python-web",
-    "tiangolo/fastapi": "python-web",
+    "fastapi/fastapi": "python-web",
     "pallets/flask": "python-web",
     # JavaScript Frontend
     "facebook/react": "js-frontend",
@@ -109,3 +114,15 @@ def get_settings() -> Settings:
 def get_cluster(repo_name: str) -> str:
     """Get cluster for a repository."""
     return CLUSTER_MAP.get(repo_name, "unknown")
+
+
+def get_repos_to_collect() -> list[str]:
+    """Get list of repos to collect, respecting COLLECT_REPOS override.
+
+    If COLLECT_REPOS is set in .env.local, returns only those repos.
+    Otherwise returns all repos from CLUSTER_MAP.
+    """
+    settings = Settings()
+    if settings.collect_repos:
+        return [r.strip() for r in settings.collect_repos.split(",") if r.strip()]
+    return list(CLUSTER_MAP.keys())
