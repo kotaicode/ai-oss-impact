@@ -1,9 +1,10 @@
 """Data Model page - ERD and schema documentation."""
 
+import pandas as pd
 import streamlit as st
 
 from src.analytics import get_available_repos, load_cohort_data
-from src.config import AI_KEYWORDS, BREAKPOINT_PRESETS, CLUSTER_MAP
+from src.config import AI_KEYWORDS, BREAKPOINT_PRESETS
 
 
 def render() -> None:
@@ -11,21 +12,141 @@ def render() -> None:
     st.header("Data Model & Documentation")
 
     # Tabs for different sections
-    tab1, tab2, tab3, tab4 = st.tabs(
-        ["ERD Diagram", "Table Schemas", "Available Metrics", "Data Coverage"]
+    tab1, tab2, tab3, tab4, tab5 = st.tabs(
+        [
+            "Repository Catalog",
+            "Data Coverage",
+            "ERD Diagram",
+            "Table Schemas",
+            "Available Metrics",
+        ]
     )
 
     with tab1:
-        render_erd()
+        render_repo_catalog()
 
     with tab2:
-        render_schemas()
+        render_coverage()
 
     with tab3:
-        render_metrics()
+        render_erd()
 
     with tab4:
-        render_coverage()
+        render_schemas()
+
+    with tab5:
+        render_metrics()
+
+
+def render_repo_catalog() -> None:
+    """Render the repository catalog with clusters and repo details."""
+    st.subheader("Repository Catalog")
+
+    repos_df = get_available_repos()
+    cohort_data = load_cohort_data()
+
+    if repos_df.empty:
+        st.warning("No repositories found in database.")
+        return
+
+    # Summary metrics
+    n_repos = len(repos_df)
+    n_clusters = repos_df["cluster"].nunique()
+    col1, col2 = st.columns(2)
+    with col1:
+        st.metric("Total Repositories", n_repos)
+    with col2:
+        st.metric("Clusters", n_clusters)
+
+    st.markdown("---")
+
+    # Clusters overview
+    st.markdown("### Clusters")
+    st.markdown(
+        "Repositories are grouped into clusters based on their primary use case "
+        "and technology stack."
+    )
+
+    # Group repos by cluster
+    clusters = repos_df.groupby("cluster")
+
+    for cluster_name, cluster_repos in clusters:
+        repo_count = len(cluster_repos)
+        with st.expander(f"**{cluster_name}** ({repo_count} repos)", expanded=False):
+            for _, repo in cluster_repos.iterrows():
+                repo_id = repo["id"]
+                full_name = repo["full_name"]
+                language = repo.get("language", "Unknown")
+                stars = repo.get("stars", 0)
+
+                # Get stats from cohort data if available
+                commits = prs = issues = contributors = 0
+                if repo_id in cohort_data:
+                    rd = cohort_data[repo_id]
+                    if not rd.commits.empty:
+                        commits = int(rd.commits["commit_count"].sum())
+                    if not rd.prs.empty:
+                        prs = int(rd.prs["opened_count"].sum())
+                    if not rd.issues.empty:
+                        issues = int(rd.issues["opened_count"].sum())
+                    contributors = len(rd.contributors)
+
+                st.markdown(
+                    f"**[{full_name}](https://github.com/{full_name})** "
+                    f"· {language} · ⭐ {stars:,}"
+                )
+                st.caption(
+                    f"Commits: {commits:,} · PRs: {prs:,} · "
+                    f"Issues: {issues:,} · Contributors: {contributors:,}"
+                )
+
+    st.markdown("---")
+
+    # Full repository table
+    st.markdown("### All Repositories")
+
+    # Build comprehensive table
+    table_data = []
+    for _, repo in repos_df.iterrows():
+        repo_id = repo["id"]
+        row = {
+            "Repository": repo["full_name"],
+            "Cluster": repo["cluster"],
+            "Language": repo.get("language", "Unknown"),
+            "Stars": repo.get("stars", 0),
+            "Commits": 0,
+            "PRs": 0,
+            "Issues": 0,
+            "Contributors": 0,
+        }
+        if repo_id in cohort_data:
+            rd = cohort_data[repo_id]
+            if not rd.commits.empty:
+                row["Commits"] = int(rd.commits["commit_count"].sum())
+            if not rd.prs.empty:
+                row["PRs"] = int(rd.prs["opened_count"].sum())
+            if not rd.issues.empty:
+                row["Issues"] = int(rd.issues["opened_count"].sum())
+            row["Contributors"] = len(rd.contributors)
+        table_data.append(row)
+
+    table_df = pd.DataFrame(table_data)
+    table_df = table_df.sort_values("Stars", ascending=False)
+
+    # Format numbers with commas
+    st.dataframe(
+        table_df.style.format(
+            {
+                "Stars": "{:,}",
+                "Commits": "{:,}",
+                "PRs": "{:,}",
+                "Issues": "{:,}",
+                "Contributors": "{:,}",
+            }
+        ),
+        use_container_width=True,
+        hide_index=True,
+    )
 
 
 def render_erd() -> None:
@@ -264,31 +385,20 @@ def render_coverage() -> None:
     """Render data coverage summary."""
     st.subheader("Data Coverage")
 
-    # Load data to get actual counts
     cohort_data = load_cohort_data()
 
     if not cohort_data:
         st.warning("No data loaded.")
         return
 
-    # Repository counts
     repos_df = get_available_repos()
-    st.metric("Total Repositories", len(repos_df))
 
-    # Cluster breakdown
-    st.markdown("### Repositories by Cluster")
-    cluster_counts = repos_df.groupby("cluster").size().reset_index(name="count")
-    cluster_counts = cluster_counts.sort_values("count", ascending=False)
-
-    for _, row in cluster_counts.iterrows():
-        st.markdown(f"- **{row['cluster']}**: {row['count']} repos")
-
-    # Data ranges
-    st.markdown("### Data Ranges")
+    # Aggregate stats
     total_commits = 0
     total_prs = 0
     total_issues = 0
     total_contributors = 0
+    total_releases = 0
     min_month = "9999-12"
     max_month = "0000-01"
 
@@ -302,21 +412,31 @@ def render_coverage() -> None:
         if not repo_data.issues.empty:
             total_issues += repo_data.issues["opened_count"].sum()
         total_contributors += len(repo_data.contributors)
+        total_releases += len(repo_data.releases)
 
-    col1, col2, col3, col4 = st.columns(4)
+    # Summary metrics
+    st.markdown("### Aggregate Statistics")
+    col1, col2, col3 = st.columns(3)
     with col1:
-        st.metric("Total Commits", f"{int(total_commits):,}")
+        st.metric("Repositories", len(repos_df))
+        st.metric("Clusters", repos_df["cluster"].nunique())
     with col2:
+        st.metric("Total Commits", f"{int(total_commits):,}")
         st.metric("Total PRs", f"{int(total_prs):,}")
     with col3:
         st.metric("Total Issues", f"{int(total_issues):,}")
-    with col4:
         st.metric("Total Contributors", f"{total_contributors:,}")
 
-    st.markdown(f"**Date Range**: {min_month} to {max_month}")
+    st.markdown("---")
 
-    # Repository list
-    st.markdown("### Repository List")
-    st.markdown("All repositories included in the analysis:")
-    for repo_name, cluster in sorted(CLUSTER_MAP.items()):
-        st.markdown(f"- `{repo_name}` ({cluster})")
+    # Date range info
+    st.markdown("### Data Range")
+    st.markdown(f"**Coverage Period**: {min_month} to {max_month}")
+    st.markdown(f"**Total Releases Tracked**: {total_releases:,}")
+
+    # Cluster summary
+    st.markdown("### Cluster Breakdown")
+    cluster_counts = repos_df.groupby("cluster").size().reset_index(name="Repos")
+    cluster_counts = cluster_counts.sort_values("Repos", ascending=False)
+    cluster_counts.columns = ["Cluster", "Repos"]
+    st.dataframe(cluster_counts, use_container_width=True, hide_index=True)
