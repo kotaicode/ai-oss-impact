@@ -89,6 +89,7 @@ def clone_repo(repo_name: str) -> tuple[Path, str]:
 
     logger.info(f"[GIT] Cloning {repo_name} (shallow since {SHALLOW_SINCE})...")
 
+    # Clone without tags (shallow clone excludes old tags)
     subprocess.run(
         [
             "git",
@@ -96,6 +97,7 @@ def clone_repo(repo_name: str) -> tuple[Path, str]:
             "--shallow-since",
             SHALLOW_SINCE,
             "--single-branch",
+            "--no-tags",
             url,
             str(repo_path),
         ],
@@ -103,6 +105,9 @@ def clone_repo(repo_name: str) -> tuple[Path, str]:
         text=True,
         check=True,
     )
+
+    # Fetch ALL tags separately (includes tags pointing to old commits)
+    _run_git(["fetch", "--tags", "--force"], repo_path)
 
     default_branch = _get_default_branch(repo_path)
     logger.info(f"[GIT] Cloned {repo_name} (branch: {default_branch})")
@@ -122,6 +127,9 @@ def update_repo(repo_path: Path, default_branch: str) -> None:
 
     # Reset to latest
     _run_git(["reset", "--hard", f"origin/{default_branch}"], repo_path)
+
+    # Refresh tags (ensure we have all tags including new ones)
+    _run_git(["fetch", "--tags", "--force"], repo_path)
 
     logger.info(f"[GIT] Updated {repo_path.name}")
 

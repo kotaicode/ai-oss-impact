@@ -2,7 +2,20 @@
 """Collect data for all repositories in the cohort.
 
 Usage:
-    uv run python scripts/collect_all.py [--sweep git|api|all] [--force-refresh] [--dry-run]
+    uv run python scripts/collect_all.py [--sweep git|api|all] [--repo REPO] [--force-refresh] [--dry-run]
+
+Examples:
+    # Collect all repos (both sweeps)
+    uv run python scripts/collect_all.py
+
+    # Git sweep only for a specific repo
+    uv run python scripts/collect_all.py --sweep git --repo microsoft/typescript
+
+    # API sweep for a specific repo (must have git_complete status)
+    uv run python scripts/collect_all.py --sweep api --repo fastapi/fastapi
+
+    # Force re-collect a specific repo
+    uv run python scripts/collect_all.py --repo pandas-dev/pandas --force-refresh
 
 Sweep modes:
     git  - Clone repos and extract commits/releases (fast, minimal API)
@@ -116,9 +129,23 @@ def main() -> int:
         action="store_true",
         help="Show repos to collect without fetching",
     )
+    parser.add_argument(
+        "--repo",
+        type=str,
+        help="Specific repo to collect (e.g., microsoft/typescript). Overrides COLLECT_REPOS.",
+    )
     args = parser.parse_args()
 
-    repos = get_repos_to_collect()
+    # Determine repos to process
+    if args.repo:
+        # Single repo mode - validate it exists in CLUSTER_MAP
+        if args.repo not in CLUSTER_MAP:
+            print(f"Error: '{args.repo}' not in CLUSTER_MAP")
+            print(f"Valid repos: {', '.join(sorted(CLUSTER_MAP.keys()))}")
+            return 1
+        repos = [args.repo]
+    else:
+        repos = get_repos_to_collect()
     storage.init_db()
 
     print(f"[{datetime.now():%H:%M:%S}] Cohort collection")
