@@ -43,6 +43,40 @@ DATE_RANGE = (
 # Primary breakpoint for before/after analysis
 PRIMARY_BREAKPOINT = "2022-10"
 
+# Breakpoint presets for dashboard comparison
+BREAKPOINT_PRESETS = {
+    "copilot-chatgpt": {
+        "date": "2022-10",
+        "name": "Copilot GA + ChatGPT",
+        "description": "GitHub Copilot GA, ChatGPT launch",
+    },
+    "gpt-4": {
+        "date": "2023-03",
+        "name": "GPT-4",
+        "description": "GPT-4 release",
+    },
+    "gpt-4-turbo": {
+        "date": "2023-11",
+        "name": "GPT-4 Turbo",
+        "description": "GPT-4 Turbo with 128K context",
+    },
+    "claude-3-opus": {
+        "date": "2024-03",
+        "name": "Claude 3 Opus",
+        "description": "Claude 3 family launch",
+    },
+    "claude-3.5-sonnet": {
+        "date": "2024-06",
+        "name": "Claude 3.5 Sonnet",
+        "description": "Claude 3.5 Sonnet release",
+    },
+    "claude-3.5-sonnet-v2": {
+        "date": "2024-10",
+        "name": "Claude 3.5 Sonnet v2",
+        "description": "Claude 3.5 Sonnet update",
+    },
+}
+
 # AI-related keywords to scan in commit messages and PR content
 AI_KEYWORDS = [
     "copilot",

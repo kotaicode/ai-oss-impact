@@ -30,12 +30,24 @@ src/
   git_collector.py    # Local git operations (commits, releases from clones)
   graphql_collector.py # GitHub GraphQL API for PRs/Issues
   charts.py           # Plotly visualization functions
+  metrics.py          # Statistical analysis functions (35+ functions)
+  analytics/          # Dashboard analytics layer (UI-agnostic)
+    data_service.py   # Data loading, caching, RepoData dataclass
+    repo_analytics.py # Single-repo analysis functions
+    cohort_analytics.py # Multi-repo/cluster aggregations
+    comparison.py     # Repo vs repo, cluster vs cluster comparisons
+    derived_metrics.py # Computed metrics (merge rate, churn, etc.)
+dashboard/
+  app.py              # Streamlit entry point
+  pages/              # Dashboard pages (overview, repo explorer, etc.)
+  components/         # Reusable UI components (filters, charts, KPIs)
 notebooks/
   01_explore_single_repo.ipynb  # Phase 2 single-repo exploration
   02_cohort_overview.ipynb      # Phase 3 cohort validation
 scripts/
   collect_all.py      # Cohort collection CLI (two-sweep)
   validate_data.py    # Data quality validation CLI
+  generate_summary.py # Generate findings_summary.json
 data/                 # SQLite database (gitignored)
 repos/                # Git clones (gitignored)
 output/charts/        # Exported visualizations
@@ -66,6 +78,9 @@ uv run python scripts/validate_data.py --verbose # Include monthly gap details
 # Analysis
 uv run python scripts/generate_summary.py        # Generate findings_summary.json
 uv run jupyter notebook notebooks/03_statistical_tests.ipynb  # Interactive analysis
+
+# Interactive Dashboard
+uv run streamlit run dashboard/app.py            # Launch dashboard at http://localhost:8501
 
 # Lint/format
 uv run ruff check .
@@ -217,3 +232,42 @@ Key functions:
 
 - `output/findings_summary.json` - Machine-readable analysis results
 - `output/charts/*.html` - Interactive Plotly visualizations
+
+## Interactive Dashboard
+
+A Streamlit dashboard provides interactive exploration of the analysis results.
+
+### Dashboard Pages
+
+1. **Overview** - Cohort-level KPIs, effect size heatmap, top findings
+2. **Repo Explorer** - Single repo deep-dive with time series and statistical tests
+3. **Cluster Analysis** - Within/across cluster comparisons
+4. **Statistical Analysis** - Full statistical exploration with configurable alpha
+5. **AI Adoption** - AI mention tracking, rankings, correlations
+6. **Data Model** - ERD diagram, table schemas, metric documentation
+
+### Breakpoint Presets
+
+The dashboard supports multiple breakpoints for comparison:
+- Copilot GA + ChatGPT (2022-10)
+- GPT-4 (2023-03)
+- GPT-4 Turbo (2023-11)
+- Claude 3 Opus (2024-03)
+- Claude 3.5 Sonnet (2024-06)
+- Claude 3.5 Sonnet v2 (2024-10)
+- Custom dates
+
+### Analytics Module (`src/analytics/`)
+
+UI-agnostic analytics functions that can be reused outside Streamlit:
+
+```python
+from src.analytics import load_repo_data, get_repo_summary, compare_repos
+
+# Load repo data
+repo_data = load_repo_data(repo_id)
+summary = get_repo_summary(repo_data)
+
+# Compare repos
+comparison = compare_repos(repo_a, repo_b, metrics=["commits", "prs_merged"])
+```

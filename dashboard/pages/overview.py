@@ -1,0 +1,140 @@
+"""Overview page - Cohort-level dashboard."""
+
+import streamlit as st
+
+from dashboard.components.charts import create_bar_chart, create_heatmap, render_chart
+from dashboard.components.filters import breakpoint_selector, cluster_filter
+from dashboard.components.kpi_cards import render_kpi_cards
+from src.analytics import (
+    get_cohort_summary,
+    get_effect_size_matrix,
+    get_significant_findings,
+    load_cohort_data,
+)
+
+
+@st.cache_data(ttl=600)
+def load_data(cluster: str | None = None):
+    """Load cohort data with caching."""
+    return load_cohort_data(cluster_filter=cluster)
+
+
+def render() -> None:
+    """Render the overview page."""
+    st.header("Cohort Overview")
+
+    # Sidebar filters
+    with st.sidebar:
+        st.subheader("Filters")
+        cluster = cluster_filter()
+        breakpoint = breakpoint_selector()
+
+    # Load data
+    with st.spinner("Loading data..."):
+        cohort_data = load_data(cluster)
+
+    if not cohort_data:
+        st.warning("No data available. Please run data collection first.")
+        return
+
+    # Summary stats
+    summary = get_cohort_summary(cohort_data)
+
+    # KPI Cards
+    st.subheader("Key Metrics")
+    render_kpi_cards(
+        total_repos=summary["total_repos"],
+        total_commits=summary["total_commits"],
+        total_prs=summary["total_prs"],
+        total_contributors=summary["total_contributors"],
+    )
+
+    # Two columns for main content
+    col1, col2 = st.columns([2, 1])
+
+    with col1:
+        # Effect size heatmap
+        st.subheader("Effect Size Matrix")
+        st.markdown("Cohen's d effect sizes for pre/post AI era comparison")
+
+        effect_matrix = get_effect_size_matrix(cohort_data, breakpoint)
+        if not effect_matrix.empty:
+            # Prepare data for heatmap
+            metrics = [
+                c for c in effect_matrix.columns if c not in ["repo_id", "repo_name"]
+            ]
+            if metrics:
+                # Create pivot-like structure
+                import pandas as pd
+
+                heatmap_data = []
+                for _, row in effect_matrix.iterrows():
+                    repo_short = row["repo_name"].split("/")[-1]
+                    for metric in metrics:
+                        val = row.get(metric)
+                        if val is not None:
+                            heatmap_data.append(
+                                {
+                                    "repo": repo_short,
+                                    "metric": metric,
+                                    "effect_size": val,
+                                }
+                            )
+
+                if heatmap_data:
+                    heatmap_df = pd.DataFrame(heatmap_data)
+                    fig = create_heatmap(
+                        heatmap_df,
+                        x_col="metric",
+                        y_col="repo",
+                        value_col="effect_size",
+                        title="Effect Sizes by Repository and Metric",
+                    )
+                    render_chart(fig)
+
+    with col2:
+        # Significant findings
+        st.subheader("Top Findings")
+
+        findings = get_significant_findings(
+            cohort_data, alpha=0.05, breakpoint=breakpoint
+        )
+        if not findings.empty:
+            top_5 = findings.head(5)
+            for _, row in top_5.iterrows():
+                repo_short = (
+                    row["repo_name"].split("/")[-1]
+                    if "repo_name" in row
+                    else str(row.get("repo_id", ""))
+                )
+                metric = row["metric"]
+                effect = row["effect_size"]
+                pct = row.get("pct_change", "N/A")
+
+                direction = "📈" if effect > 0 else "📉"
+                st.markdown(
+                    f"**{direction} {repo_short}** - {metric}\n\n"
+                    f"Effect: {effect:.2f} | Change: {pct}%"
+                )
+                st.markdown("---")
+        else:
+            st.info("No significant findings at α=0.05")
+
+    # Cluster breakdown
+    st.subheader("Cluster Distribution")
+
+    clusters = summary.get("clusters", {})
+    if clusters:
+        import pandas as pd
+
+        cluster_df = pd.DataFrame(
+            [{"cluster": k, "repos": v} for k, v in clusters.items()]
+        ).sort_values("repos", ascending=False)
+
+        fig = create_bar_chart(
+            cluster_df,
+            x_col="cluster",
+            y_col="repos",
+            title="Repositories by Cluster",
+        )
+        render_chart(fig)
