@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS collection_progress (
     data_type TEXT NOT NULL,
     last_completed_month TEXT,
     items_processed INTEGER DEFAULT 0,
+    cursor TEXT,
     state_json TEXT,
     updated_at DATETIME NOT NULL,
     UNIQUE (repo_id, data_type),
@@ -164,12 +165,21 @@ def _migrate_add_status_columns(conn: sqlite3.Connection) -> None:
         pass  # Column already exists
 
 
+def _migrate_add_cursor_column(conn: sqlite3.Connection) -> None:
+    """Add cursor column to collection_progress table for GraphQL resume support."""
+    try:
+        conn.execute("ALTER TABLE collection_progress ADD COLUMN cursor TEXT")
+    except sqlite3.OperationalError:
+        pass  # Column already exists
+
+
 def init_db() -> None:
     """Initialize database schema."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with get_connection() as conn:
         conn.executescript(SCHEMA)
         _migrate_add_status_columns(conn)
+        _migrate_add_cursor_column(conn)
         conn.commit()
 
 
@@ -523,7 +533,13 @@ def update_repo_status(repo_id: int, status: str, error: str | None = None) -> N
 
     Args:
         repo_id: Repository ID
-        status: One of 'pending', 'in_progress', 'completed', 'failed'
+        status: One of:
+            - 'pending': Initial state
+            - 'git_in_progress': Cloning/extracting git data
+            - 'git_complete': Commits/releases done, awaiting API
+            - 'api_in_progress': Fetching PRs/issues via API
+            - 'completed': All data collected
+            - 'failed': Error occurred
         error: Error message (only used when status='failed')
     """
     with get_connection() as conn:
@@ -565,7 +581,7 @@ def get_collection_summary() -> dict:
     """Get counts by collection status.
 
     Returns:
-        Dict like {'pending': 5, 'in_progress': 0, 'completed': 15, 'failed': 2}
+        Dict with counts for each status.
     """
     with get_connection() as conn:
         cursor = conn.execute(
@@ -578,11 +594,53 @@ def get_collection_summary() -> dict:
         result = {row["collection_status"]: row["count"] for row in cursor.fetchall()}
 
         # Ensure all statuses are present
-        for status in ["pending", "in_progress", "completed", "failed"]:
+        all_statuses = [
+            "pending",
+            "git_in_progress",
+            "git_complete",
+            "api_in_progress",
+            "completed",
+            "failed",
+        ]
+        for status in all_statuses:
             if status not in result:
                 result[status] = 0
 
         return result
+
+
+def get_repos_needing_api(repos_filter: list[str] | None = None) -> list[dict]:
+    """Get repos that have git data but need API collection.
+
+    Args:
+        repos_filter: Optional list of repo names to filter by
+
+    Returns:
+        List of repo dicts with id, full_name, cluster
+    """
+    with get_connection() as conn:
+        if repos_filter:
+            placeholders = ",".join("?" * len(repos_filter))
+            cursor = conn.execute(
+                f"""
+                SELECT id, full_name, cluster
+                FROM repos
+                WHERE collection_status = 'git_complete'
+                AND full_name IN ({placeholders})
+                ORDER BY full_name
+                """,
+                repos_filter,
+            )
+        else:
+            cursor = conn.execute(
+                """
+                SELECT id, full_name, cluster
+                FROM repos
+                WHERE collection_status = 'git_complete'
+                ORDER BY full_name
+                """
+            )
+        return [dict(row) for row in cursor.fetchall()]
 
 
 def ensure_repo_exists(full_name: str) -> int:
@@ -640,23 +698,24 @@ def get_collection_progress(repo_id: int, data_type: str) -> dict | None:
         data_type: One of 'commits', 'prs', 'issues', 'releases', 'contributors'
 
     Returns:
-        Dict with last_completed_month, items_processed, state_json or None
+        Dict with last_completed_month, items_processed, cursor, state_json or None
     """
     with get_connection() as conn:
-        cursor = conn.execute(
+        db_cursor = conn.execute(
             """
-            SELECT last_completed_month, items_processed, state_json
+            SELECT last_completed_month, items_processed, cursor, state_json
             FROM collection_progress
             WHERE repo_id = ? AND data_type = ?
             """,
             (repo_id, data_type),
         )
-        row = cursor.fetchone()
+        row = db_cursor.fetchone()
         if not row:
             return None
         return {
             "last_completed_month": row["last_completed_month"],
             "items_processed": row["items_processed"],
+            "cursor": row["cursor"],
             "state_json": row["state_json"],
         }
 
@@ -666,6 +725,7 @@ def update_collection_progress(
     data_type: str,
     last_completed_month: str | None = None,
     items_processed: int = 0,
+    cursor: str | None = None,
     state_json: str | None = None,
 ) -> None:
     """Update collection progress for a specific data type.
@@ -675,18 +735,20 @@ def update_collection_progress(
         data_type: One of 'commits', 'prs', 'issues', 'releases', 'contributors'
         last_completed_month: Last fully completed month (YYYY-MM format)
         items_processed: Total items processed so far
+        cursor: GraphQL pagination cursor for exact resume position
         state_json: JSON string with cross-month state (e.g., known_contributors)
     """
     with get_connection() as conn:
         conn.execute(
             """
             INSERT INTO collection_progress (
-                repo_id, data_type, last_completed_month, items_processed, state_json, updated_at
+                repo_id, data_type, last_completed_month, items_processed, cursor, state_json, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(repo_id, data_type) DO UPDATE SET
                 last_completed_month = excluded.last_completed_month,
                 items_processed = excluded.items_processed,
+                cursor = excluded.cursor,
                 state_json = excluded.state_json,
                 updated_at = excluded.updated_at
             """,
@@ -695,6 +757,7 @@ def update_collection_progress(
                 data_type,
                 last_completed_month,
                 items_processed,
+                cursor,
                 state_json,
                 datetime.now().isoformat(),
             ),

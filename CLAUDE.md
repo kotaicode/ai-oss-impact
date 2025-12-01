@@ -9,7 +9,8 @@ Python data analysis project measuring observable changes in open source develop
 ## Tech Stack
 
 - Python 3.13 (managed via uv)
-- PyGithub for GitHub API access
+- PyGithub for GitHub REST API (metadata, commits)
+- GitHub GraphQL API for PRs/Issues (~70% fewer API calls)
 - pydantic/pydantic-settings for data validation and config
 - SQLite for storage
 - pandas for data manipulation
@@ -22,17 +23,22 @@ Python data analysis project measuring observable changes in open source develop
 
 ```
 src/
-  config.py      # Settings (pydantic-settings), constants, repo clusters
-  models.py      # Pydantic data models (RepoInfo, CommitsMonthly, PRsMonthly)
-  storage.py     # SQLite operations (init, upsert, query)
-  collector.py   # GitHub API collection with rate limit handling
+  config.py           # Settings (pydantic-settings), constants, repo clusters
+  models.py           # Pydantic data models (RepoInfo, CommitsMonthly, PRsMonthly)
+  storage.py          # SQLite operations (init, upsert, query)
+  collector.py        # Main collection orchestration
+  git_collector.py    # Local git operations (commits, releases from clones)
+  graphql_collector.py # GitHub GraphQL API for PRs/Issues
+  charts.py           # Plotly visualization functions
 notebooks/
   01_explore_single_repo.ipynb  # Phase 2 single-repo exploration
   02_cohort_overview.ipynb      # Phase 3 cohort validation
 scripts/
-  collect_all.py  # Cohort collection CLI
-data/            # SQLite database (gitignored)
-output/charts/   # Exported visualizations
+  collect_all.py      # Cohort collection CLI (two-sweep)
+  validate_data.py    # Data quality validation CLI
+data/                 # SQLite database (gitignored)
+repos/                # Git clones (gitignored)
+output/charts/        # Exported visualizations
 ```
 
 ## Commands
@@ -53,10 +59,18 @@ uv run ruff format .
 # Run tests
 uv run pytest
 
-# Cohort collection
-uv run python scripts/collect_all.py --dry-run    # Preview repos
-uv run python scripts/collect_all.py              # Collect all
+# Two-sweep collection (recommended)
+uv run python scripts/collect_all.py --sweep git   # Fast: clone repos, extract commits/releases
+uv run python scripts/collect_all.py --sweep api   # Slow: fetch PRs/issues via GraphQL
+uv run python scripts/collect_all.py --sweep all   # Both sweeps (default)
+
+# Other collection options
+uv run python scripts/collect_all.py --dry-run        # Preview repos
 uv run python scripts/collect_all.py --force-refresh  # Re-fetch all
+
+# Data validation
+uv run python scripts/validate_data.py           # Run all checks
+uv run python scripts/validate_data.py --verbose # Include monthly gap details
 ```
 
 ## Key Concepts
@@ -73,8 +87,31 @@ Core tables: `repos`, `commits_monthly`, `prs_monthly`, `issues_monthly`, `relea
 All monthly tables have `repo_id` FK and `month` (YYYY-MM format).
 
 The `repos` table tracks collection status:
-- `collection_status`: pending | in_progress | completed | failed
+- `collection_status`: pending | git_in_progress | git_complete | api_in_progress | completed | failed
 - `last_error`: Error message for failed collections
+
+### Two-Sweep Collection Flow
+
+```
+SWEEP 1 - Git (fast, minimal API):
+  pending → git_in_progress → git_complete
+  - Clone repos locally (shallow since 2020)
+  - Extract commits from git log
+  - Extract releases from git tags
+
+SWEEP 2 - API (GraphQL, rate-limited):
+  git_complete → api_in_progress → completed
+  - Fetch PRs via GraphQL (100 items/page)
+  - Fetch issues via GraphQL (100 items/page)
+  - Build contributors from PR data
+```
+
+### Checkpointing
+
+Collection progress is saved after each GraphQL page:
+- `collection_progress` table stores cursor + full state
+- On interruption: resume from exact cursor position
+- Worst case data loss: ~100 items (1 page)
 
 ## Environment
 
@@ -89,52 +126,48 @@ Optional overrides in `.env.local`:
 ## GitHub API Usage
 
 ### Rate Limits
-- Authenticated: 5,000 requests/hour
-- Rate limit tracked via `gh.rate_limiting` tuple
+- REST API: 5,000 requests/hour
+- GraphQL API: 5,000 points/hour (queries cost ~1 point each)
 
-### API Calls per Data Type
+### API Calls per Data Type (with GraphQL)
 
-| Data Type | API Calls | Notes |
-|-----------|-----------|-------|
-| Repo metadata | 1 | Single call |
-| Commits | N + N/30 | N stats calls + pagination |
-| PRs | N/30 | Pagination only (scans ALL for first-timer tracking) |
-| Issues | N/30 | Pagination only |
-| Releases | 1-2 | Usually < 100 releases |
-| Contributors | 0 | Reuses PR scan data |
+| Data Type | Method | API Calls | Notes |
+|-----------|--------|-----------|-------|
+| Repo metadata | REST | 1 | Single call |
+| Commits | Git | 0 | Extracted from local clone |
+| Releases | Git | 0 | Extracted from git tags |
+| PRs | GraphQL | N/100 | 100 items/page (was N/30 with REST) |
+| Issues | GraphQL | N/100 | 100 items/page (was N/30 with REST) |
+| Contributors | - | 0 | Derived from PR data |
 
-### Estimates per Repository Size
+### Estimates per Repository Size (with GraphQL)
 
-| Size | Commits | PRs | Issues | Est. API Calls | Est. Time |
-|------|---------|-----|--------|----------------|-----------|
-| Small | 500 | 200 | 100 | ~600 | ~7 min |
-| Medium | 2,000 | 500 | 300 | ~2,100 | ~25 min |
-| Large | 10,000 | 2,000 | 1,000 | ~10,200 | ~2 hrs |
+| Size | PRs | Issues | Est. API Calls | Est. Time |
+|------|-----|--------|----------------|-----------|
+| Small | 200 | 100 | ~5 | ~1 min |
+| Medium | 2,000 | 1,000 | ~30 | ~5 min |
+| Large | 30,000 | 10,000 | ~400 | ~30 min |
 
-### Full Cohort (22 repos)
-- Conservative estimate: 50,000-100,000 API calls
-- At 5,000/hour limit: **10-20 hours total collection time**
+### Full Cohort (21 repos)
+- With GraphQL: ~3,000-5,000 API calls total
+- At 5,000/hour limit: **~1-2 hours for API sweep**
+- Git sweep runs in parallel, no rate limiting
 
 ### Caching
-- Data cached in SQLite with `collected_at` timestamp
-- Default `max_age_days=7` - data younger than 7 days served from cache
-- Delta fetch: Only fetches data from `latest_month` onwards
+- Git clones cached in `repos/` directory
+- Default `max_age_days=7` - clones updated if older
+- SQLite data cached with `collected_at` timestamp
 - `force_refresh=True` bypasses cache entirely
 
 ### Monitoring
 ```python
-from src.collector import collect_repo
+from src.collector import collect_repo_git_only, collect_repo_api_only
 
-result = collect_repo("owner/repo")
-print(result["api_stats"])
-# {
-#   "api_calls_used": 1234,
-#   "duration_seconds": 180.5,
-#   "calls_per_minute": 41.0,
-#   "commits_processed": 500,
-#   "prs_processed": 200,
-#   "issues_processed": 100,
-#   "releases_processed": 25,
-#   "rate_limit_remaining": 3766
-# }
+# Git sweep (fast)
+result = collect_repo_git_only("owner/repo")
+print(f"Commits: {result['commits_count']}, Releases: {result['releases_count']}")
+
+# API sweep (GraphQL)
+result = collect_repo_api_only("owner/repo")
+print(f"PRs: {result['prs_count']}, Issues: {result['issues_count']}")
 ```

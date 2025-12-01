@@ -2,7 +2,12 @@
 """Collect data for all repositories in the cohort.
 
 Usage:
-    uv run python scripts/collect_all.py [--force-refresh] [--dry-run]
+    uv run python scripts/collect_all.py [--sweep git|api|all] [--force-refresh] [--dry-run]
+
+Sweep modes:
+    git  - Clone repos and extract commits/releases (fast, minimal API)
+    api  - Fetch PRs/issues for repos with git_complete status (slow, API-heavy)
+    all  - Both sweeps in sequence (default)
 
 Environment overrides (.env.local):
     COLLECT_REPOS=owner/repo1,owner/repo2  # Test subset
@@ -32,9 +37,74 @@ if TYPE_CHECKING:
 print = partial(print, flush=True)
 
 
+def run_git_sweep(repos: list[str], force_refresh: bool) -> dict:
+    """Run git sweep: clone repos, extract commits and releases."""
+    results = {"completed": [], "failed": []}
+
+    for i, repo in enumerate(repos, 1):
+        cluster = CLUSTER_MAP.get(repo, "unknown")
+        print(f"\n[GIT {i}/{len(repos)}] {repo} ({cluster})")
+
+        try:
+            result = collector.collect_repo_git_only(repo, force_refresh=force_refresh)
+            commits = result.get("commits_count", 0)
+            releases = result.get("releases_count", 0)
+            print(f"  -> {commits} commits, {releases} releases")
+            results["completed"].append(repo)
+
+        except Exception as e:
+            print(f"  -> FAILED: {e}")
+            results["failed"].append({"repo": repo, "error": str(e)})
+
+    return results
+
+
+def run_api_sweep(repos: list[str], force_refresh: bool) -> dict:
+    """Run API sweep: fetch PRs and issues for repos with git data."""
+    # Get repos that need API collection
+    if force_refresh:
+        # If force refresh, use the provided repos list
+        repos_to_process = repos
+    else:
+        # Only process repos with git_complete status
+        git_complete_repos = storage.get_repos_needing_api(repos)
+        repos_to_process = [r["full_name"] for r in git_complete_repos]
+
+        if not repos_to_process:
+            print("\nNo repos need API collection (none in git_complete status)")
+            print("Run with --sweep git first, or use --force-refresh")
+            return {"completed": [], "failed": [], "skipped": repos}
+
+    results = {"completed": [], "failed": []}
+
+    for i, repo in enumerate(repos_to_process, 1):
+        cluster = CLUSTER_MAP.get(repo, "unknown")
+        print(f"\n[API {i}/{len(repos_to_process)}] {repo} ({cluster})")
+
+        try:
+            result = collector.collect_repo_api_only(repo, force_refresh=force_refresh)
+            prs = result.get("prs_count", 0)
+            issues = result.get("issues_count", 0)
+            api_calls = result.get("api_stats", {}).get("api_calls_used", "?")
+            print(f"  -> {prs} PRs, {issues} issues ({api_calls} API calls)")
+            results["completed"].append(repo)
+
+        except Exception as e:
+            print(f"  -> FAILED: {e}")
+            results["failed"].append({"repo": repo, "error": str(e)})
+
+    return results
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Collect GitHub data for repository cohort"
+    )
+    parser.add_argument(
+        "--sweep",
+        choices=["git", "api", "all"],
+        default="all",
+        help="Which sweep to run: git (commits/releases), api (PRs/issues), all (both)",
     )
     parser.add_argument(
         "--force-refresh",
@@ -53,6 +123,7 @@ def main() -> int:
 
     print(f"[{datetime.now():%H:%M:%S}] Cohort collection")
     print(f"  Repos: {len(repos)}")
+    print(f"  Sweep: {args.sweep}")
     print(f"  Force refresh: {args.force_refresh}")
 
     if args.dry_run:
@@ -60,68 +131,66 @@ def main() -> int:
         for repo in repos:
             cluster = CLUSTER_MAP.get(repo, "unknown")
             print(f"  - {repo} ({cluster})")
+
+        # Show current status counts
+        summary = storage.get_collection_summary()
+        print(f"\nCurrent status: {summary}")
         return 0
 
-    # Check rate limit before starting
-    gh = collector.get_github_client()
-    remaining, limit = gh.rate_limiting
-    print(f"  API rate limit: {remaining}/{limit}")
+    # Check rate limit before starting (only for API sweep)
+    if args.sweep in ("api", "all"):
+        gh = collector.get_github_client()
+        remaining, limit = gh.rate_limiting
+        print(f"  API rate limit: {remaining}/{limit}")
 
-    if remaining < 500:
-        print(f"\n⚠️  Warning: Low rate limit ({remaining}). Consider waiting.")
+        if remaining < 500:
+            print(f"\n⚠️  Warning: Low rate limit ({remaining}). Consider waiting.")
 
-    # Ensure all repos exist in DB with pending status
-    for repo in repos:
-        storage.ensure_repo_exists(repo)
-
-    results = {"completed": [], "failed": [], "cached": []}
     start_time = datetime.now()
+    all_results = {"git": None, "api": None}
 
-    for i, repo in enumerate(repos, 1):
-        cluster = CLUSTER_MAP.get(repo, "unknown")
-        print(f"\n[{i}/{len(repos)}] {repo} ({cluster})")
+    # Run git sweep
+    if args.sweep in ("git", "all"):
+        print("\n" + "=" * 50)
+        print("GIT SWEEP - Cloning and extracting commits/releases")
+        print("=" * 50)
+        all_results["git"] = run_git_sweep(repos, args.force_refresh)
 
-        # Update status to in_progress
-        repo_id = storage.get_repo_id(repo)
-        if repo_id:
-            storage.update_repo_status(repo_id, "in_progress")
-
-        try:
-            result = collector.collect_repo(repo, force_refresh=args.force_refresh)
-
-            # Update repo_id after collection (may have been created)
-            repo_id = result.get("repo_id") or storage.get_repo_id(repo)
-
-            if result.get("cached"):
-                print(f"  -> Cached ({result.get('age_days', '?')} days old)")
-                results["cached"].append(repo)
-            else:
-                api_calls = result.get("api_stats", {}).get("api_calls_used", "?")
-                duration = result.get("api_stats", {}).get("duration_seconds", "?")
-                print(f"  -> Collected ({api_calls} API calls, {duration}s)")
-                results["completed"].append(repo)
-
-            if repo_id:
-                storage.update_repo_status(repo_id, "completed")
-
-        except Exception as e:
-            print(f"  -> FAILED: {e}")
-            if repo_id:
-                storage.update_repo_status(repo_id, "failed", str(e))
-            results["failed"].append({"repo": repo, "error": str(e)})
+    # Run API sweep
+    if args.sweep in ("api", "all"):
+        print("\n" + "=" * 50)
+        print("API SWEEP - Fetching PRs and issues")
+        print("=" * 50)
+        all_results["api"] = run_api_sweep(repos, args.force_refresh)
 
     # Summary
     elapsed = (datetime.now() - start_time).total_seconds()
     print("\n" + "=" * 50)
     print("COLLECTION COMPLETE")
     print(f"  Duration: {elapsed:.1f}s ({elapsed / 60:.1f} min)")
-    print(f"  Completed: {len(results['completed'])}")
-    print(f"  Cached:    {len(results['cached'])}")
-    print(f"  Failed:    {len(results['failed'])}")
 
-    if results["failed"]:
+    if all_results["git"]:
+        git_r = all_results["git"]
+        print("\n  Git sweep:")
+        print(f"    Completed: {len(git_r['completed'])}")
+        print(f"    Failed:    {len(git_r['failed'])}")
+
+    if all_results["api"]:
+        api_r = all_results["api"]
+        print("\n  API sweep:")
+        print(f"    Completed: {len(api_r['completed'])}")
+        print(f"    Failed:    {len(api_r['failed'])}")
+
+    # Show failures
+    all_failed = []
+    if all_results["git"]:
+        all_failed.extend(all_results["git"]["failed"])
+    if all_results["api"]:
+        all_failed.extend(all_results["api"]["failed"])
+
+    if all_failed:
         print("\nFailed repos:")
-        for f in results["failed"]:
+        for f in all_failed:
             print(f"  - {f['repo']}: {f['error']}")
 
     # Show DB summary
@@ -129,10 +198,12 @@ def main() -> int:
     print(f"\nDatabase status: {summary}")
 
     # Final rate limit
-    remaining, _ = gh.rate_limiting
-    print(f"API rate limit remaining: {remaining}/{limit}")
+    if args.sweep in ("api", "all"):
+        gh = collector.get_github_client()
+        remaining, limit = gh.rate_limiting
+        print(f"API rate limit remaining: {remaining}/{limit}")
 
-    return 1 if results["failed"] else 0
+    return 1 if all_failed else 0
 
 
 if __name__ == "__main__":

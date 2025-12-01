@@ -196,6 +196,9 @@ def has_ai_mention(text: str | None) -> bool:
 def fetch_repo_metadata(gh: Github, repo_name: str) -> tuple[RepoInfo, Repository]:
     """Fetch repository metadata and return both info and repo object.
 
+    Uses repo_name from config (not GitHub's canonical name) to ensure
+    consistent matching with CLUSTER_MAP keys.
+
     Returns:
         Tuple of (RepoInfo, Repository) - reuse the Repository object for subsequent calls.
     """
@@ -203,7 +206,7 @@ def fetch_repo_metadata(gh: Github, repo_name: str) -> tuple[RepoInfo, Repositor
     repo = gh.get_repo(repo_name)
 
     info = RepoInfo(
-        full_name=repo.full_name,
+        full_name=repo_name,  # Use config name, not GitHub's (case may differ)
         language=repo.language,
         cluster=get_cluster(repo_name),
         stars=repo.stargazers_count,
@@ -953,6 +956,199 @@ def estimate_api_calls(commits: int, prs: int, issues: int) -> dict:
         "fixed": fixed_calls,
         "total": total,
         "estimated_minutes": round(total / 83, 1),  # ~5000/hr = 83/min
+    }
+
+
+def collect_repo_git_only(
+    repo_name: str,
+    force_refresh: bool = False,
+    max_age_days: int = 7,
+) -> dict:
+    """Sweep 1: Clone repo and extract commits/releases from git.
+
+    Fast operation that doesn't use API rate limits (except 1 call for metadata).
+    Marks repo as 'git_complete' when done.
+
+    Args:
+        repo_name: Full repository name (e.g., "fastapi/fastapi")
+        force_refresh: If True, re-clone and re-extract
+        max_age_days: Consider git clone fresh if updated within this many days
+
+    Returns:
+        Dict with collection stats
+    """
+    from . import git_collector, storage
+
+    storage.init_db()
+
+    start_month = DATE_RANGE[0]
+    end_month = DATE_RANGE[1]
+
+    # Fetch repo metadata (1 API call) to get repo_id
+    gh = get_github_client()
+    logger.info(f"[GIT-SWEEP] Starting {repo_name}")
+
+    repo_info, _ = fetch_repo_metadata(gh, repo_name)
+    repo_id = storage.upsert_repo(repo_info)
+    storage.update_repo_status(repo_id, "git_in_progress")
+
+    try:
+        # Clone/update repo locally
+        repo_path = git_collector.ensure_repo_cloned(
+            repo_name, repo_id, max_age_days, force_refresh
+        )
+
+        # Extract commits from git
+        commits = git_collector.fetch_commits_from_git(
+            repo_path, repo_id, start_month, end_month
+        )
+        storage.upsert_commits_monthly(commits)
+        commits_count = sum(c.commit_count for c in commits)
+
+        # Extract releases from git tags
+        releases = git_collector.fetch_releases_from_git(repo_path, repo_id)
+        storage.upsert_releases(releases)
+
+        # Mark as git_complete (ready for API sweep)
+        storage.update_repo_status(repo_id, "git_complete")
+
+        logger.info(
+            f"[GIT-SWEEP] Done {repo_name}: "
+            f"{commits_count} commits, {len(releases)} releases"
+        )
+
+        return {
+            "repo": repo_name,
+            "repo_id": repo_id,
+            "sweep": "git",
+            "commits_count": commits_count,
+            "commits_months": len(commits),
+            "releases_count": len(releases),
+        }
+
+    except Exception as e:
+        error_msg = f"{type(e).__name__}: {e}"
+        logger.error(f"[GIT-SWEEP] Failed {repo_name}: {error_msg}")
+        storage.update_repo_status(repo_id, "failed", error_msg)
+        raise
+
+
+def collect_repo_api_only(
+    repo_name: str,
+    force_refresh: bool = False,
+) -> dict:
+    """Sweep 2: Fetch PRs and issues via GraphQL API.
+
+    Uses GraphQL for ~70% fewer API calls compared to REST.
+    Requires repo to be in 'git_complete' status (or force_refresh=True).
+    Marks repo as 'completed' when done.
+
+    Args:
+        repo_name: Full repository name (e.g., "fastapi/fastapi")
+        force_refresh: If True, re-fetch even if data exists
+
+    Returns:
+        Dict with collection stats
+    """
+    import json
+
+    from . import graphql_collector, storage
+
+    storage.init_db()
+
+    start_month = DATE_RANGE[0]
+    end_month = DATE_RANGE[1]
+
+    # Get repo_id
+    repo_id = storage.get_repo_id(repo_name)
+    if not repo_id:
+        raise ValueError(f"Repo {repo_name} not found. Run git sweep first.")
+
+    start_time = datetime.now()
+
+    # Check for resume state
+    pr_progress = storage.get_collection_progress(repo_id, "prs")
+    issue_progress = storage.get_collection_progress(repo_id, "issues")
+
+    pr_cursor = pr_progress["cursor"] if pr_progress else None
+    pr_state = None
+    if pr_progress and pr_progress["state_json"]:
+        try:
+            pr_state = json.loads(pr_progress["state_json"])
+        except (json.JSONDecodeError, TypeError):
+            pass
+
+    issue_cursor = issue_progress["cursor"] if issue_progress else None
+    issue_state = None
+    if issue_progress and issue_progress["state_json"]:
+        try:
+            issue_state = json.loads(issue_progress["state_json"])
+        except (json.JSONDecodeError, TypeError):
+            pass
+
+    if pr_cursor or issue_cursor:
+        logger.info(
+            f"[API-SWEEP] Resuming {repo_name} (PR cursor: {bool(pr_cursor)}, Issue cursor: {bool(issue_cursor)})"
+        )
+    else:
+        logger.info(f"[API-SWEEP] Starting {repo_name}")
+
+    storage.update_repo_status(repo_id, "api_in_progress")
+
+    try:
+        # Fetch PRs via GraphQL (with contributor tracking)
+        prs, contributor_data, _ = graphql_collector.fetch_prs_graphql(
+            repo_name,
+            repo_id,
+            start_month,
+            end_month,
+            resume_cursor=pr_cursor,
+            resume_state=pr_state,
+        )
+        prs_count = sum(p.opened_count for p in prs)
+
+        # Fetch issues via GraphQL
+        issues = graphql_collector.fetch_issues_graphql(
+            repo_name,
+            repo_id,
+            start_month,
+            end_month,
+            resume_cursor=issue_cursor,
+            resume_state=issue_state,
+        )
+        issues_count = sum(i.opened_count for i in issues)
+
+        # Build contributors from PR data
+        contributors = graphql_collector.build_contributors_from_pr_data(
+            repo_id, contributor_data
+        )
+        storage.upsert_contributors(contributors)
+
+        # Mark as completed
+        storage.update_repo_status(repo_id, "completed")
+        storage.clear_collection_progress(repo_id)
+
+    except Exception as e:
+        error_msg = f"{type(e).__name__}: {e}"
+        logger.error(f"[API-SWEEP] Failed {repo_name}: {error_msg}")
+        storage.update_repo_status(repo_id, "failed", error_msg)
+        raise
+
+    duration = (datetime.now() - start_time).total_seconds()
+
+    logger.info(f"[API-SWEEP] Done {repo_name} | Duration: {duration:.1f}s")
+
+    return {
+        "repo": repo_name,
+        "repo_id": repo_id,
+        "sweep": "api",
+        "prs_count": prs_count,
+        "issues_count": issues_count,
+        "contributors_count": len(contributors),
+        "api_stats": {
+            "duration_seconds": round(duration, 1),
+            "note": "GraphQL API (cursor-based pagination)",
+        },
     }
 
 
