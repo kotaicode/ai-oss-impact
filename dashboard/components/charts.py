@@ -8,14 +8,14 @@ import streamlit as st
 from src.config import PRIMARY_BREAKPOINT
 
 
-def render_chart(fig: go.Figure, use_container_width: bool = True) -> None:
+def render_chart(fig: go.Figure, stretch: bool = True) -> None:
     """Render a Plotly figure in Streamlit.
 
     Args:
         fig: Plotly figure to render
-        use_container_width: Use full container width
+        stretch: Use full container width if True, content width if False
     """
-    st.plotly_chart(fig, use_container_width=use_container_width)
+    st.plotly_chart(fig, width="stretch" if stretch else "content")
 
 
 def add_breakpoint_line(
