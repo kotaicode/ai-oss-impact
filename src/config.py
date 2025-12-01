@@ -142,6 +142,16 @@ BREAKPOINT_PRESETS = {
     },
 }
 
+# PNG export settings for chart downloads
+PNG_EXPORT_CONFIG = {
+    "copyright": "© 2025 Dr. Sadanandan | Kotaicode GmbH",
+    "watermark_position": "bottom-right",
+    "watermark_opacity": 0.6,
+    "width": 1200,
+    "height": 800,
+    "scale": 2,
+}
+
 # AI-related keywords to scan in commit messages and PR content
 AI_KEYWORDS = [
     "copilot",

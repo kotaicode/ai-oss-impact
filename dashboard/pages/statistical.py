@@ -119,7 +119,7 @@ def render_effect_sizes(
                     value_col="effect_size",
                     title="Effect Sizes (Cohen's d)",
                 )
-                render_chart(fig)
+                render_chart(fig, chart_id="stat_effect_heatmap")
 
     # Ranking by selected metric
     st.subheader(f"Rankings by {metric.replace('_', ' ').title()}")
@@ -179,7 +179,7 @@ def render_significant_findings(
         y_col="count",
         title="Significant Findings by Metric",
     )
-    render_chart(fig)
+    render_chart(fig, chart_id="stat_findings_by_metric")
 
     # Full table
     st.subheader("All Significant Findings")
@@ -248,4 +248,4 @@ def render_distributions(
     fig.add_hline(y=0, line_dash="dash", line_color="gray")
     fig.add_hline(y=0.8, line_dash="dot", line_color="green", annotation_text="Large +")
     fig.add_hline(y=-0.8, line_dash="dot", line_color="red", annotation_text="Large -")
-    render_chart(fig)
+    render_chart(fig, chart_id="stat_effect_distribution")

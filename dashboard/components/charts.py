@@ -1,21 +1,174 @@
 """Chart components for the dashboard."""
 
+from datetime import datetime
+
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from src.config import PRIMARY_BREAKPOINT
+from dashboard.components.chart_metadata import get_chart_meta
+from src.config import PNG_EXPORT_CONFIG, PRIMARY_BREAKPOINT
 
 
-def render_chart(fig: go.Figure, stretch: bool = True) -> None:
-    """Render a Plotly figure in Streamlit.
+def render_chart(
+    fig: go.Figure,
+    stretch: bool = True,
+    chart_id: str | None = None,
+    caption: str | None = None,
+    explanation: str | None = None,
+    show_download: bool = True,
+) -> None:
+    """Render a Plotly figure in Streamlit with caption and download.
 
     Args:
         fig: Plotly figure to render
         stretch: Use full container width if True, content width if False
+        chart_id: ID to lookup metadata from registry
+        caption: Override caption (takes precedence over chart_id lookup)
+        explanation: Override explanation (takes precedence over chart_id lookup)
+        show_download: Show PNG download button
     """
+    # Get metadata from registry or use provided values
+    meta = get_chart_meta(chart_id) if chart_id else None
+    display_caption = caption or (meta.caption if meta else None)
+    display_explanation = explanation or (meta.explanation if meta else None)
+
+    # Render the chart
     st.plotly_chart(fig, width="stretch" if stretch else "content")
+
+    # Show caption below chart
+    if display_caption:
+        st.caption(display_caption)
+
+    # Show expandable explanation
+    if display_explanation:
+        with st.expander("ℹ️ More details", expanded=False):
+            st.markdown(display_explanation)
+
+    # Download button
+    if show_download:
+        png_bytes = generate_png_with_annotations(
+            fig,
+            caption=display_caption,
+            explanation=display_explanation,
+        )
+
+        # Generate filename from chart title or ID
+        title = fig.layout.title.text if fig.layout.title else "chart"
+        safe_title = "".join(c if c.isalnum() else "_" for c in str(title)[:30])
+        filename = f"{safe_title}_{datetime.now().strftime('%Y%m%d')}.png"
+
+        st.download_button(
+            label="📥 Download PNG",
+            data=png_bytes,
+            file_name=filename,
+            mime="image/png",
+            key=f"download_{chart_id or id(fig)}",
+        )
+
+
+def generate_png_with_annotations(
+    fig: go.Figure,
+    caption: str | None = None,
+    explanation: str | None = None,
+) -> bytes:
+    """Generate PNG with embedded caption, explanation, and copyright watermark.
+
+    Args:
+        fig: Plotly figure
+        caption: Caption text
+        explanation: Explanation text
+
+    Returns:
+        PNG bytes
+    """
+    config = PNG_EXPORT_CONFIG
+
+    # Clone figure to avoid modifying original
+    export_fig = go.Figure(fig)
+
+    # Calculate extra height needed for text
+    text_height = 0
+    annotations_to_add = []
+
+    if caption:
+        text_height += 40
+        annotations_to_add.append(
+            {
+                "text": caption,
+                "xref": "paper",
+                "yref": "paper",
+                "x": 0.5,
+                "y": -0.10,
+                "xanchor": "center",
+                "yanchor": "top",
+                "font": {"size": 11, "color": "gray"},
+                "showarrow": False,
+            }
+        )
+
+    if explanation:
+        text_height += 50
+        # Wrap long explanations
+        wrapped = "<br>".join(
+            explanation[i : i + 100] for i in range(0, len(explanation), 100)
+        )
+        annotations_to_add.append(
+            {
+                "text": f"<i>{wrapped}</i>",
+                "xref": "paper",
+                "yref": "paper",
+                "x": 0.5,
+                "y": -0.16,
+                "xanchor": "center",
+                "yanchor": "top",
+                "font": {"size": 9, "color": "darkgray"},
+                "showarrow": False,
+            }
+        )
+
+    # Add copyright watermark
+    watermark_pos = config.get("watermark_position", "bottom-right")
+    watermark_x = 0.98 if "right" in watermark_pos else 0.02
+    watermark_y = 0.02 if "bottom" in watermark_pos else 0.98
+    watermark_anchor = "right" if "right" in watermark_pos else "left"
+
+    annotations_to_add.append(
+        {
+            "text": config["copyright"],
+            "xref": "paper",
+            "yref": "paper",
+            "x": watermark_x,
+            "y": watermark_y,
+            "xanchor": watermark_anchor,
+            "yanchor": "bottom",
+            "font": {
+                "size": 9,
+                "color": f"rgba(128,128,128,{config.get('watermark_opacity', 0.6)})",
+            },
+            "showarrow": False,
+        }
+    )
+
+    # Add annotations to figure
+    existing = list(export_fig.layout.annotations or [])
+    export_fig.update_layout(annotations=existing + annotations_to_add)
+
+    # Adjust margins for text
+    current_margin = export_fig.layout.margin or {}
+    new_bottom = (current_margin.b or 80) + text_height
+    export_fig.update_layout(margin={"b": new_bottom, "l": 80, "r": 80, "t": 80})
+
+    # Export to PNG bytes
+    png_bytes = export_fig.to_image(
+        format="png",
+        width=config.get("width", 1200),
+        height=config.get("height", 800) + text_height,
+        scale=config.get("scale", 2),
+    )
+
+    return png_bytes
 
 
 def add_breakpoint_line(

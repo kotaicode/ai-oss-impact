@@ -95,7 +95,7 @@ def render_rankings(adoption_df: pd.DataFrame) -> None:
             y_col="total_ai_mentions",
             title="Total AI Mentions by Repository",
         )
-        render_chart(fig)
+        render_chart(fig, chart_id="ai_total_mentions")
 
     with col2:
         st.subheader("Top by Rate Increase")
@@ -109,7 +109,7 @@ def render_rankings(adoption_df: pd.DataFrame) -> None:
             y_col="ai_rate_change",
             title="AI Rate Change (Post - Pre)",
         )
-        render_chart(fig)
+        render_chart(fig, chart_id="ai_rate_increase")
 
     # Full table
     st.subheader("All Repositories")
@@ -186,7 +186,7 @@ def render_time_series(cohort_data: dict, breakpoint: str) -> None:
         show_breakpoint=True,
         breakpoint=breakpoint,
     )
-    render_chart(fig)
+    render_chart(fig, chart_id="ai_timeseries")
 
 
 def render_correlations(cohort_data: dict) -> None:
@@ -244,7 +244,7 @@ def render_correlations(cohort_data: dict) -> None:
             title="Mean Correlation with AI Mention Rate",
             horizontal=True,
         )
-        render_chart(fig)
+        render_chart(fig, chart_id="ai_correlation_bar")
 
     # Heatmap of correlations by repo and metric
     if len(corr_df) > 10:
@@ -256,4 +256,4 @@ def render_correlations(cohort_data: dict) -> None:
             value_col="correlation",
             title="AI Mention Correlations by Repository",
         )
-        render_chart(fig)
+        render_chart(fig, chart_id="ai_correlation_heatmap")

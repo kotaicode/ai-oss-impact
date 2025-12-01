@@ -90,7 +90,7 @@ def render() -> None:
                         value_col="effect_size",
                         title="Effect Sizes by Repository and Metric",
                     )
-                    render_chart(fig)
+                    render_chart(fig, chart_id="overview_effect_heatmap")
 
     with col2:
         # Significant findings
@@ -137,4 +137,4 @@ def render() -> None:
             y_col="repos",
             title="Repositories by Cluster",
         )
-        render_chart(fig)
+        render_chart(fig, chart_id="overview_cluster_distribution")

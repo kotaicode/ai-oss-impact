@@ -112,7 +112,7 @@ def render_within_cluster(
             show_breakpoint=True,
             breakpoint=breakpoint,
         )
-        render_chart(fig)
+        render_chart(fig, chart_id="cluster_within_timeseries")
 
     # Ranking within cluster
     st.subheader("Repository Ranking")
@@ -163,7 +163,7 @@ def render_across_clusters(
             y_col="post_value",
             title="Post-AI Era Values by Cluster",
         )
-        render_chart(fig)
+        render_chart(fig, chart_id="cluster_post_values")
 
     with col2:
         # Bar chart of % change
@@ -178,7 +178,7 @@ def render_across_clusters(
                 y_col="pct_change",
                 title="% Change (Pre → Post AI Era)",
             )
-            render_chart(fig)
+            render_chart(fig, chart_id="cluster_pct_change")
 
     # Cluster comparison selector
     st.markdown("---")

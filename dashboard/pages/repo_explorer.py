@@ -86,7 +86,7 @@ def render() -> None:
             show_breakpoint=True,
             breakpoint=breakpoint,
         )
-        render_chart(fig)
+        render_chart(fig, chart_id="repo_metric_timeseries")
     else:
         st.info(f"No data available for {metric}")
 
@@ -133,7 +133,7 @@ def render() -> None:
                 show_breakpoint=True,
                 breakpoint=breakpoint,
             )
-            render_chart(fig)
+            render_chart(fig, chart_id="repo_ai_mentions")
         else:
             st.info("No AI mention data available")
 
@@ -149,6 +149,6 @@ def render() -> None:
                 show_breakpoint=True,
                 breakpoint=breakpoint,
             )
-            render_chart(fig)
+            render_chart(fig, chart_id="repo_contributor_growth")
         else:
             st.info("No contributor data available")
