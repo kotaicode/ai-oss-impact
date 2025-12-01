@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Generate a standalone findings summary report from collected data."""
 
+import argparse
 import json
 import sys
 from datetime import datetime
@@ -235,8 +236,26 @@ def print_summary(summary: dict) -> None:
 
 
 if __name__ == "__main__":
-    output_path = Path(__file__).parent.parent / "output" / "findings_summary.json"
-    summary = generate_findings_summary(output_path)
+    parser = argparse.ArgumentParser(
+        description="Generate findings summary from collected GitHub data"
+    )
+    parser.add_argument(
+        "--output",
+        "-o",
+        type=Path,
+        default=Path(__file__).parent.parent / "output" / "findings_summary.json",
+        help="Output path for JSON summary (default: output/findings_summary.json)",
+    )
+    parser.add_argument(
+        "--quiet",
+        "-q",
+        action="store_true",
+        help="Suppress console output, only write JSON file",
+    )
 
-    if summary:
+    args = parser.parse_args()
+
+    summary = generate_findings_summary(args.output)
+
+    if summary and not args.quiet:
         print_summary(summary)

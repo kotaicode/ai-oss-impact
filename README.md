@@ -61,6 +61,16 @@ uv run python scripts/collect_all.py --dry-run
 uv run python scripts/validate_data.py
 ```
 
+### Run Analysis
+
+```bash
+# Generate findings summary (CLI)
+uv run python scripts/generate_summary.py
+
+# Interactive statistical analysis notebook
+uv run jupyter notebook notebooks/03_statistical_tests.ipynb
+```
+
 ### Run Notebooks
 
 ```bash
@@ -69,31 +79,39 @@ uv run jupyter notebook notebooks/01_explore_single_repo.ipynb
 
 # Cohort overview and validation
 uv run jupyter notebook notebooks/02_cohort_overview.ipynb
+
+# Statistical analysis (pre/post AI era comparison)
+uv run jupyter notebook notebooks/03_statistical_tests.ipynb
 ```
 
 ### Project Structure
 
 ```
 src/
-  config.py           # Settings, constants, repo clusters
-  models.py           # Pydantic data models
-  storage.py          # SQLite operations
-  collector.py        # Collection orchestration
-  git_collector.py    # Local git operations
+  config.py            # Settings, constants, repo clusters (CLUSTER_MAP)
+  models.py            # Pydantic data models
+  storage.py           # SQLite operations
+  collector.py         # Collection orchestration
+  git_collector.py     # Local git operations
   graphql_collector.py # GitHub GraphQL API
-  charts.py           # Plotly visualizations
+  metrics.py           # Statistical analysis functions
+  charts.py            # Plotly visualizations
 
 scripts/
-  collect_all.py      # Two-sweep collection CLI
-  validate_data.py    # Data quality validation
+  collect_all.py       # Two-sweep collection CLI
+  validate_data.py     # Data quality validation
+  generate_summary.py  # Generate findings summary
 
 notebooks/
   01_explore_single_repo.ipynb  # Single repo exploration
   02_cohort_overview.ipynb      # Cohort validation
+  03_statistical_tests.ipynb    # Statistical analysis
 
 data/            # SQLite database (gitignored)
 repos/           # Git clones (gitignored)
-output/charts/   # Exported visualizations
+output/
+  charts/        # Exported HTML visualizations
+  findings_summary.json  # Analysis results
 ```
 
 ## Repository Cohort
@@ -108,6 +126,55 @@ output/charts/   # Exported visualizations
 - **DevOps/Infra**: ansible, terraform
 - **AI/ML Native**: pytorch, transformers
 - **General Utilities**: requests, lodash
+
+## Adding a New Repository
+
+### Step 1: Add to Cluster Map
+
+Edit `src/config.py` and add to `CLUSTER_MAP`:
+
+```python
+CLUSTER_MAP = {
+    ...
+    "owner/repo": "cluster-name",  # Add your repo
+}
+```
+
+### Step 2: Collect Data
+
+```bash
+# Git sweep (fast: ~1-2 min per repo)
+uv run python scripts/collect_all.py --sweep git --repo owner/repo
+
+# API sweep (slower: depends on repo size)
+uv run python scripts/collect_all.py --sweep api --repo owner/repo
+```
+
+### Step 3: Validate
+
+```bash
+uv run python scripts/validate_data.py
+```
+
+### Step 4: Re-run Analysis
+
+```bash
+# Regenerate findings summary
+uv run python scripts/generate_summary.py
+
+# Or run the full notebook for interactive analysis
+uv run jupyter notebook notebooks/03_statistical_tests.ipynb
+```
+
+### Alternative: One-off Collection
+
+Collect a repo without adding to `CLUSTER_MAP`:
+
+```bash
+# Set COLLECT_REPOS in .env.local
+echo "COLLECT_REPOS=owner/repo" >> .env.local
+uv run python scripts/collect_all.py
+```
 
 ## Development
 

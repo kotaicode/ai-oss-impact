@@ -49,16 +49,6 @@ uv sync --all-extras
 uv run pre-commit install
 uv run pre-commit install --hook-type commit-msg
 
-# Run notebook
-uv run jupyter notebook notebooks/01_explore_single_repo.ipynb
-
-# Lint/format
-uv run ruff check .
-uv run ruff format .
-
-# Run tests
-uv run pytest
-
 # Two-sweep collection (recommended)
 uv run python scripts/collect_all.py --sweep git   # Fast: clone repos, extract commits/releases
 uv run python scripts/collect_all.py --sweep api   # Slow: fetch PRs/issues via GraphQL
@@ -67,10 +57,22 @@ uv run python scripts/collect_all.py --sweep all   # Both sweeps (default)
 # Other collection options
 uv run python scripts/collect_all.py --dry-run        # Preview repos
 uv run python scripts/collect_all.py --force-refresh  # Re-fetch all
+uv run python scripts/collect_all.py --repo owner/repo  # Collect specific repo
 
 # Data validation
 uv run python scripts/validate_data.py           # Run all checks
 uv run python scripts/validate_data.py --verbose # Include monthly gap details
+
+# Analysis
+uv run python scripts/generate_summary.py        # Generate findings_summary.json
+uv run jupyter notebook notebooks/03_statistical_tests.ipynb  # Interactive analysis
+
+# Lint/format
+uv run ruff check .
+uv run ruff format .
+
+# Run tests
+uv run pytest
 ```
 
 ## Key Concepts
@@ -171,3 +173,47 @@ print(f"Commits: {result['commits_count']}, Releases: {result['releases_count']}
 result = collect_repo_api_only("owner/repo")
 print(f"PRs: {result['prs_count']}, Issues: {result['issues_count']}")
 ```
+
+## Adding a New Repository
+
+1. Edit `src/config.py` - add to `CLUSTER_MAP`:
+   ```python
+   CLUSTER_MAP = {
+       ...
+       "owner/repo": "cluster-name",
+   }
+   ```
+
+2. Run collection:
+   ```bash
+   uv run python scripts/collect_all.py --sweep git --repo owner/repo
+   uv run python scripts/collect_all.py --sweep api --repo owner/repo
+   ```
+
+3. Validate: `uv run python scripts/validate_data.py`
+
+4. Re-run analysis: `uv run python scripts/generate_summary.py`
+
+## Analysis Workflow
+
+### Statistical Analysis (metrics.py)
+
+Key functions:
+- `run_full_analysis(repo_id, commits_df, prs_df, issues_df, breakpoint)` - Full pre/post comparison
+- `test_normality(data)` - Shapiro-Wilk test
+- `compare_periods(pre, post)` - t-test or Mann-Whitney U based on normality
+- `calculate_ai_mention_rate(commits_df, prs_df)` - AI keyword tracking
+- `detect_seasonality(df, value_col, period=12)` - Autocorrelation analysis
+
+### Visualization (charts.py)
+
+Key functions:
+- `create_effect_size_heatmap(cohort_df, repo_names)` - Effect sizes across repos
+- `create_correlation_heatmap(corr_matrix)` - Metric correlations
+- `create_trend_comparison_chart(df, value_col, breakpoint)` - Pre/post trends
+- `create_cohort_overview_chart(data, metric, title)` - Cohort summary
+
+### Output Files
+
+- `output/findings_summary.json` - Machine-readable analysis results
+- `output/charts/*.html` - Interactive Plotly visualizations
