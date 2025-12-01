@@ -1,6 +1,8 @@
-"""Derived metrics calculations."""
+"""Derived metrics calculations and statistical analysis."""
 
+import numpy as np
 import pandas as pd
+from scipy import stats
 
 from .config import PRIMARY_BREAKPOINT
 
@@ -243,3 +245,649 @@ def get_summary_metrics(
         )
 
     return summary
+
+
+# =============================================================================
+# Statistical Testing Functions
+# =============================================================================
+
+
+def calculate_cohens_d(group1: np.ndarray, group2: np.ndarray) -> float:
+    """Calculate Cohen's d effect size for two groups.
+
+    Args:
+        group1: First group of values (pre-period)
+        group2: Second group of values (post-period)
+
+    Returns:
+        Cohen's d effect size. Positive = group2 > group1.
+    """
+    n1, n2 = len(group1), len(group2)
+    if n1 < 2 or n2 < 2:
+        return np.nan
+
+    var1 = np.var(group1, ddof=1)
+    var2 = np.var(group2, ddof=1)
+
+    # Pooled standard deviation
+    pooled_std = np.sqrt(((n1 - 1) * var1 + (n2 - 1) * var2) / (n1 + n2 - 2))
+
+    if pooled_std == 0:
+        return np.nan
+
+    return (np.mean(group2) - np.mean(group1)) / pooled_std
+
+
+def interpret_cohens_d(d: float) -> str:
+    """Interpret Cohen's d effect size.
+
+    Args:
+        d: Cohen's d value
+
+    Returns:
+        String interpretation
+    """
+    if np.isnan(d):
+        return "N/A"
+    abs_d = abs(d)
+    if abs_d < 0.2:
+        size = "negligible"
+    elif abs_d < 0.5:
+        size = "small"
+    elif abs_d < 0.8:
+        size = "medium"
+    else:
+        size = "large"
+
+    direction = "increase" if d > 0 else "decrease"
+    return f"{size} {direction}"
+
+
+def calculate_rank_biserial(u_stat: float, n1: int, n2: int) -> float:
+    """Calculate rank-biserial correlation (effect size for Mann-Whitney U).
+
+    Args:
+        u_stat: U statistic from Mann-Whitney test
+        n1: Size of first group
+        n2: Size of second group
+
+    Returns:
+        Rank-biserial correlation (-1 to 1)
+    """
+    return 1 - (2 * u_stat) / (n1 * n2)
+
+
+def test_normality(data: np.ndarray, alpha: float = 0.05) -> dict:
+    """Test if data is normally distributed using Shapiro-Wilk test.
+
+    Args:
+        data: Array of values
+        alpha: Significance level
+
+    Returns:
+        Dict with statistic, p_value, is_normal
+    """
+    if len(data) < 3:
+        return {"statistic": np.nan, "p_value": np.nan, "is_normal": None}
+
+    # Check for zero variance (all values identical)
+    if np.std(data) == 0:
+        return {"statistic": np.nan, "p_value": np.nan, "is_normal": None}
+
+    # Shapiro-Wilk is valid for n <= 5000
+    if len(data) > 5000:
+        data = np.random.choice(data, 5000, replace=False)
+
+    stat, p_value = stats.shapiro(data)
+    return {
+        "statistic": round(stat, 4),
+        "p_value": round(p_value, 4),
+        "is_normal": p_value > alpha,
+    }
+
+
+def ttest_pre_post(
+    df: pd.DataFrame,
+    value_col: str,
+    breakpoint: str = PRIMARY_BREAKPOINT,
+    alpha: float = 0.05,
+) -> dict:
+    """Perform independent t-test comparing pre vs post breakpoint periods.
+
+    Args:
+        df: DataFrame with 'month' column and value column
+        value_col: Column to test
+        breakpoint: YYYY-MM format breakpoint
+        alpha: Significance level
+
+    Returns:
+        Dict with t_stat, p_value, effect_size, is_significant, interpretation
+    """
+    if "month" not in df.columns or value_col not in df.columns:
+        raise ValueError(f"DataFrame must have 'month' and '{value_col}' columns")
+
+    pre = df[df["month"] < breakpoint][value_col].dropna().values
+    post = df[df["month"] >= breakpoint][value_col].dropna().values
+
+    if len(pre) < 2 or len(post) < 2:
+        return {
+            "test": "t-test",
+            "t_stat": np.nan,
+            "p_value": np.nan,
+            "effect_size": np.nan,
+            "effect_interpretation": "N/A",
+            "is_significant": None,
+            "pre_n": len(pre),
+            "post_n": len(post),
+        }
+
+    t_stat, p_value = stats.ttest_ind(pre, post)
+    cohens_d = calculate_cohens_d(pre, post)
+
+    return {
+        "test": "t-test",
+        "t_stat": round(t_stat, 4),
+        "p_value": round(p_value, 4),
+        "effect_size": round(cohens_d, 4) if not np.isnan(cohens_d) else np.nan,
+        "effect_interpretation": interpret_cohens_d(cohens_d),
+        "is_significant": p_value < alpha,
+        "pre_n": len(pre),
+        "post_n": len(post),
+    }
+
+
+def mannwhitney_pre_post(
+    df: pd.DataFrame,
+    value_col: str,
+    breakpoint: str = PRIMARY_BREAKPOINT,
+    alpha: float = 0.05,
+) -> dict:
+    """Perform Mann-Whitney U test comparing pre vs post breakpoint periods.
+
+    Non-parametric alternative to t-test for non-normal distributions.
+
+    Args:
+        df: DataFrame with 'month' column and value column
+        value_col: Column to test
+        breakpoint: YYYY-MM format breakpoint
+        alpha: Significance level
+
+    Returns:
+        Dict with u_stat, p_value, effect_size, is_significant
+    """
+    if "month" not in df.columns or value_col not in df.columns:
+        raise ValueError(f"DataFrame must have 'month' and '{value_col}' columns")
+
+    pre = df[df["month"] < breakpoint][value_col].dropna().values
+    post = df[df["month"] >= breakpoint][value_col].dropna().values
+
+    if len(pre) < 2 or len(post) < 2:
+        return {
+            "test": "Mann-Whitney U",
+            "u_stat": np.nan,
+            "p_value": np.nan,
+            "effect_size": np.nan,
+            "is_significant": None,
+            "pre_n": len(pre),
+            "post_n": len(post),
+        }
+
+    u_stat, p_value = stats.mannwhitneyu(pre, post, alternative="two-sided")
+    effect_size = calculate_rank_biserial(u_stat, len(pre), len(post))
+
+    return {
+        "test": "Mann-Whitney U",
+        "u_stat": round(u_stat, 2),
+        "p_value": round(p_value, 4),
+        "effect_size": round(effect_size, 4),
+        "is_significant": p_value < alpha,
+        "pre_n": len(pre),
+        "post_n": len(post),
+    }
+
+
+def auto_test_pre_post(
+    df: pd.DataFrame,
+    value_col: str,
+    breakpoint: str = PRIMARY_BREAKPOINT,
+    alpha: float = 0.05,
+) -> dict:
+    """Automatically choose appropriate test based on normality.
+
+    Uses t-test if both groups are normal, Mann-Whitney U otherwise.
+
+    Args:
+        df: DataFrame with 'month' column and value column
+        value_col: Column to test
+        breakpoint: YYYY-MM format breakpoint
+        alpha: Significance level
+
+    Returns:
+        Dict with test results and normality info
+    """
+    pre = df[df["month"] < breakpoint][value_col].dropna().values
+    post = df[df["month"] >= breakpoint][value_col].dropna().values
+
+    pre_normal = test_normality(pre, alpha)
+    post_normal = test_normality(post, alpha)
+
+    both_normal = pre_normal["is_normal"] and post_normal["is_normal"]
+
+    if both_normal:
+        result = ttest_pre_post(df, value_col, breakpoint, alpha)
+    else:
+        result = mannwhitney_pre_post(df, value_col, breakpoint, alpha)
+
+    result["pre_normal"] = pre_normal["is_normal"]
+    result["post_normal"] = post_normal["is_normal"]
+
+    return result
+
+
+def calculate_slope_change(
+    df: pd.DataFrame,
+    value_col: str,
+    breakpoint: str = PRIMARY_BREAKPOINT,
+) -> dict:
+    """Calculate and compare linear trend slopes before/after breakpoint.
+
+    Args:
+        df: DataFrame with 'month' column and value column
+        value_col: Column to analyze
+        breakpoint: YYYY-MM format breakpoint
+
+    Returns:
+        Dict with pre_slope, post_slope, slope_delta, slope_change_pct
+    """
+    if "month" not in df.columns or value_col not in df.columns:
+        raise ValueError(f"DataFrame must have 'month' and '{value_col}' columns")
+
+    df = df.sort_values("month").copy()
+
+    # Convert months to numeric index
+    df["month_idx"] = range(len(df))
+
+    pre_df = df[df["month"] < breakpoint]
+    post_df = df[df["month"] >= breakpoint]
+
+    def calc_slope(subset_df: pd.DataFrame) -> float | None:
+        if len(subset_df) < 2:
+            return None
+        x = subset_df["month_idx"].values
+        y = subset_df[value_col].dropna().values
+        if len(y) < 2:
+            return None
+        slope, _, _, _, _ = stats.linregress(x[: len(y)], y)
+        return slope
+
+    pre_slope = calc_slope(pre_df)
+    post_slope = calc_slope(post_df)
+
+    if pre_slope is not None and post_slope is not None:
+        slope_delta = post_slope - pre_slope
+        slope_change_pct = (
+            (slope_delta / abs(pre_slope) * 100) if pre_slope != 0 else None
+        )
+    else:
+        slope_delta = None
+        slope_change_pct = None
+
+    return {
+        "pre_slope": round(pre_slope, 4) if pre_slope is not None else None,
+        "post_slope": round(post_slope, 4) if post_slope is not None else None,
+        "slope_delta": round(slope_delta, 4) if slope_delta is not None else None,
+        "slope_change_pct": (
+            round(slope_change_pct, 1) if slope_change_pct is not None else None
+        ),
+        "trend_direction": (
+            "accelerating"
+            if slope_delta is not None and slope_delta > 0
+            else "decelerating"
+            if slope_delta is not None
+            else None
+        ),
+    }
+
+
+def run_full_analysis(
+    repo_id: int,
+    commits_df: pd.DataFrame,
+    prs_df: pd.DataFrame,
+    issues_df: pd.DataFrame | None = None,
+    breakpoint: str = PRIMARY_BREAKPOINT,
+) -> dict:
+    """Run complete statistical analysis for a single repository.
+
+    Args:
+        repo_id: Repository ID
+        commits_df: DataFrame from get_commits_df()
+        prs_df: DataFrame from get_prs_df()
+        issues_df: Optional DataFrame from get_issues_df()
+        breakpoint: YYYY-MM format breakpoint
+
+    Returns:
+        Dict with all metrics and statistical test results
+    """
+    results = {"repo_id": repo_id}
+
+    # Commit metrics
+    metrics_to_test = [
+        ("commits", commits_df, "commit_count"),
+        ("unique_authors", commits_df, "unique_authors"),
+        ("lines_added", commits_df, "lines_added"),
+        ("lines_deleted", commits_df, "lines_deleted"),
+    ]
+
+    # PR metrics
+    if not prs_df.empty:
+        metrics_to_test.extend(
+            [
+                ("prs_opened", prs_df, "opened_count"),
+                ("prs_merged", prs_df, "merged_count"),
+                ("pr_merge_time", prs_df, "avg_time_to_merge_days"),
+                ("first_timer_prs", prs_df, "first_time_contributor_prs"),
+                ("first_timer_merged", prs_df, "first_time_contributor_merged"),
+            ]
+        )
+
+    # Issue metrics
+    if issues_df is not None and not issues_df.empty:
+        metrics_to_test.extend(
+            [
+                ("issues_opened", issues_df, "opened_count"),
+                ("issues_closed", issues_df, "closed_count"),
+                ("issue_close_time", issues_df, "avg_time_to_close_days"),
+            ]
+        )
+
+    for metric_name, df, col in metrics_to_test:
+        if col not in df.columns:
+            continue
+
+        # Pre/post means
+        means = calculate_pre_post_means(df, col, breakpoint)
+
+        # Statistical test
+        test_result = auto_test_pre_post(df, col, breakpoint)
+
+        # Slope analysis
+        slope = calculate_slope_change(df, col, breakpoint)
+
+        results[metric_name] = {
+            "pre_mean": means["pre_mean"],
+            "post_mean": means["post_mean"],
+            "delta": means["delta"],
+            "pct_change": means["pct_change"],
+            "test": test_result["test"],
+            "p_value": test_result["p_value"],
+            "effect_size": test_result["effect_size"],
+            "is_significant": test_result["is_significant"],
+            "pre_slope": slope["pre_slope"],
+            "post_slope": slope["post_slope"],
+            "trend_direction": slope["trend_direction"],
+        }
+
+    return results
+
+
+def aggregate_cohort_results(results_list: list[dict]) -> pd.DataFrame:
+    """Aggregate statistical results across multiple repositories.
+
+    Args:
+        results_list: List of dicts from run_full_analysis()
+
+    Returns:
+        DataFrame with one row per repo, columns for each metric's stats
+    """
+    rows = []
+    for result in results_list:
+        row = {"repo_id": result["repo_id"]}
+        for metric_name, metric_data in result.items():
+            if metric_name == "repo_id":
+                continue
+            if isinstance(metric_data, dict):
+                for stat_name, stat_value in metric_data.items():
+                    row[f"{metric_name}_{stat_name}"] = stat_value
+        rows.append(row)
+
+    return pd.DataFrame(rows)
+
+
+def summarize_significant_findings(
+    cohort_df: pd.DataFrame,
+    alpha: float = 0.05,
+) -> pd.DataFrame:
+    """Extract statistically significant findings from cohort results.
+
+    Args:
+        cohort_df: DataFrame from aggregate_cohort_results()
+        alpha: Significance level
+
+    Returns:
+        DataFrame with significant findings sorted by effect size
+    """
+    findings = []
+
+    # Find all p_value columns
+    p_cols = [c for c in cohort_df.columns if c.endswith("_p_value")]
+
+    for p_col in p_cols:
+        metric = p_col.replace("_p_value", "")
+        effect_col = f"{metric}_effect_size"
+        delta_col = f"{metric}_delta"
+        pct_col = f"{metric}_pct_change"
+
+        if effect_col not in cohort_df.columns:
+            continue
+
+        # Filter significant results
+        sig_mask = cohort_df[p_col] < alpha
+        sig_repos = cohort_df[sig_mask]
+
+        for _, row in sig_repos.iterrows():
+            findings.append(
+                {
+                    "repo_id": row["repo_id"],
+                    "metric": metric,
+                    "p_value": row[p_col],
+                    "effect_size": row[effect_col],
+                    "delta": row.get(delta_col),
+                    "pct_change": row.get(pct_col),
+                }
+            )
+
+    findings_df = pd.DataFrame(findings)
+    if not findings_df.empty:
+        findings_df = findings_df.sort_values("effect_size", key=abs, ascending=False)
+
+    return findings_df
+
+
+def calculate_correlation_matrix(
+    commits_df: pd.DataFrame,
+    prs_df: pd.DataFrame,
+    issues_df: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Calculate correlation matrix between AI mentions and other metrics.
+
+    Args:
+        commits_df: DataFrame from get_commits_df()
+        prs_df: DataFrame from get_prs_df()
+        issues_df: Optional DataFrame from get_issues_df()
+
+    Returns:
+        DataFrame with correlation matrix
+    """
+    # Merge data on month
+    ai_df = calculate_ai_mention_rate(commits_df, prs_df)
+
+    merged = ai_df[["month", "ai_mention_rate", "ai_mentions"]].copy()
+
+    # Add commit metrics
+    commit_cols = ["commit_count", "unique_authors", "lines_added"]
+    for col in commit_cols:
+        if col in commits_df.columns:
+            merged = merged.merge(commits_df[["month", col]], on="month", how="left")
+
+    # Add PR metrics
+    if not prs_df.empty:
+        pr_cols = ["merged_count", "avg_time_to_merge_days"]
+        for col in pr_cols:
+            if col in prs_df.columns:
+                merged = merged.merge(prs_df[["month", col]], on="month", how="left")
+
+    # Add issue metrics
+    if issues_df is not None and not issues_df.empty:
+        issue_cols = ["opened_count", "closed_count", "avg_time_to_close_days"]
+        for col in issue_cols:
+            if col in issues_df.columns:
+                temp = issues_df[["month", col]].copy()
+                temp = temp.rename(columns={col: f"issues_{col}"})
+                merged = merged.merge(temp, on="month", how="left")
+
+    # Calculate correlation matrix (exclude month column)
+    numeric_cols = merged.select_dtypes(include=[np.number]).columns
+    return merged[numeric_cols].corr()
+
+
+def calculate_ai_correlation_summary(
+    commits_df: pd.DataFrame,
+    prs_df: pd.DataFrame,
+    issues_df: pd.DataFrame | None = None,
+) -> dict:
+    """Calculate correlations specifically between AI mentions and key metrics.
+
+    Args:
+        commits_df: DataFrame from get_commits_df()
+        prs_df: DataFrame from get_prs_df()
+        issues_df: Optional DataFrame from get_issues_df()
+
+    Returns:
+        Dict with correlation coefficients and p-values
+    """
+    corr_matrix = calculate_correlation_matrix(commits_df, prs_df, issues_df)
+
+    if "ai_mention_rate" not in corr_matrix.columns:
+        return {}
+
+    ai_corrs = corr_matrix["ai_mention_rate"].drop(
+        ["ai_mention_rate", "ai_mentions"], errors="ignore"
+    )
+
+    results = {}
+    for metric, corr in ai_corrs.items():
+        if pd.notna(corr):
+            # Interpret correlation strength
+            abs_corr = abs(corr)
+            if abs_corr < 0.1:
+                strength = "negligible"
+            elif abs_corr < 0.3:
+                strength = "weak"
+            elif abs_corr < 0.5:
+                strength = "moderate"
+            elif abs_corr < 0.7:
+                strength = "strong"
+            else:
+                strength = "very strong"
+
+            direction = "positive" if corr > 0 else "negative"
+            results[metric] = {
+                "correlation": round(corr, 4),
+                "strength": strength,
+                "direction": direction,
+                "interpretation": f"{strength} {direction}",
+            }
+
+    return results
+
+
+def detect_seasonality(
+    df: pd.DataFrame,
+    value_col: str,
+    period: int = 12,
+) -> dict:
+    """Detect seasonality patterns in time series data.
+
+    Args:
+        df: DataFrame with 'month' column
+        value_col: Column to analyze
+        period: Expected period (12 for annual)
+
+    Returns:
+        Dict with seasonality metrics
+    """
+    if value_col not in df.columns or len(df) < period * 2:
+        return {"has_seasonality": None, "seasonal_strength": None}
+
+    values = df[value_col].dropna().values
+
+    if len(values) < period * 2:
+        return {"has_seasonality": None, "seasonal_strength": None}
+
+    # Calculate autocorrelation at the seasonal lag
+    if len(values) > period:
+        # Simple autocorrelation calculation
+        mean = np.mean(values)
+        var = np.var(values)
+        if var == 0:
+            return {"has_seasonality": False, "seasonal_strength": 0}
+
+        n = len(values)
+        autocorr = np.sum((values[:-period] - mean) * (values[period:] - mean)) / (
+            (n - period) * var
+        )
+
+        # Calculate monthly averages to check for patterns
+        df_copy = df.copy()
+        df_copy["month_num"] = df_copy["month"].str[-2:].astype(int)
+        monthly_avg = df_copy.groupby("month_num")[value_col].mean()
+        monthly_std = monthly_avg.std()
+        overall_std = df[value_col].std()
+
+        # Seasonal strength: ratio of monthly variation to overall variation
+        seasonal_strength = monthly_std / overall_std if overall_std > 0 else 0
+
+        return {
+            "has_seasonality": autocorr > 0.3,
+            "seasonal_strength": round(seasonal_strength, 4),
+            "autocorrelation": round(autocorr, 4),
+            "peak_month": int(monthly_avg.idxmax()),
+            "trough_month": int(monthly_avg.idxmin()),
+        }
+
+    return {"has_seasonality": None, "seasonal_strength": None}
+
+
+def analyze_seasonality_cohort(
+    all_commits: dict,
+    repo_names: dict,
+) -> pd.DataFrame:
+    """Analyze seasonality patterns across all repos.
+
+    Args:
+        all_commits: Dict of repo_id -> commits DataFrame
+        repo_names: Dict of repo_id -> repo name
+
+    Returns:
+        DataFrame with seasonality analysis per repo
+    """
+    results = []
+
+    for repo_id, commits_df in all_commits.items():
+        repo_name = repo_names.get(repo_id, str(repo_id))
+        seasonality = detect_seasonality(commits_df, "commit_count")
+
+        results.append(
+            {
+                "repo": repo_name.split("/")[-1]
+                if "/" in str(repo_name)
+                else repo_name,
+                "has_seasonality": seasonality.get("has_seasonality"),
+                "seasonal_strength": seasonality.get("seasonal_strength"),
+                "autocorrelation": seasonality.get("autocorrelation"),
+                "peak_month": seasonality.get("peak_month"),
+                "trough_month": seasonality.get("trough_month"),
+            }
+        )
+
+    return pd.DataFrame(results)

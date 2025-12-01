@@ -470,3 +470,503 @@ def export_chart(
     fig.write_html(filepath, include_plotlyjs=True, full_html=True)
 
     return filepath
+
+
+# =============================================================================
+# Statistical Analysis Charts
+# =============================================================================
+
+
+def create_pre_post_comparison_with_ci(
+    repos_data: dict[str, dict],
+    metric_name: str,
+    title: str | None = None,
+) -> go.Figure:
+    """Create bar chart with error bars comparing pre/post values across repos.
+
+    Args:
+        repos_data: Dict mapping repo_name -> {pre_mean, post_mean, pre_std, post_std}
+        metric_name: Name of the metric
+        title: Chart title
+
+    Returns:
+        Plotly Figure object
+    """
+    repos = list(repos_data.keys())
+    pre_means = [repos_data[r].get("pre_mean", 0) or 0 for r in repos]
+    post_means = [repos_data[r].get("post_mean", 0) or 0 for r in repos]
+    pre_stds = [repos_data[r].get("pre_std", 0) or 0 for r in repos]
+    post_stds = [repos_data[r].get("post_std", 0) or 0 for r in repos]
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Bar(
+            name="Pre-AI Era",
+            x=repos,
+            y=pre_means,
+            error_y={"type": "data", "array": pre_stds, "visible": True},
+            marker_color=COLORS[0],
+        )
+    )
+
+    fig.add_trace(
+        go.Bar(
+            name="Post-AI Era",
+            x=repos,
+            y=post_means,
+            error_y={"type": "data", "array": post_stds, "visible": True},
+            marker_color=COLORS[1],
+        )
+    )
+
+    fig.update_layout(
+        title=title or f"{metric_name}: Pre vs Post AI Era by Repository",
+        xaxis_title="Repository",
+        yaxis_title=metric_name,
+        template=THEME,
+        barmode="group",
+        xaxis_tickangle=-45,
+    )
+
+    return fig
+
+
+def create_trend_comparison_chart(
+    df: pd.DataFrame,
+    value_col: str,
+    breakpoint: str = PRIMARY_BREAKPOINT,
+    title: str | None = None,
+) -> go.Figure:
+    """Create chart showing data points with regression lines before/after breakpoint.
+
+    Args:
+        df: DataFrame with 'month' column and value column
+        value_col: Column to plot
+        breakpoint: YYYY-MM format breakpoint
+        title: Chart title
+
+    Returns:
+        Plotly Figure object
+    """
+    from scipy import stats
+
+    df = df.sort_values("month").copy()
+    df["month_idx"] = range(len(df))
+
+    pre_df = df[df["month"] < breakpoint]
+    post_df = df[df["month"] >= breakpoint]
+
+    fig = go.Figure()
+
+    # Actual data points
+    fig.add_trace(
+        go.Scatter(
+            x=df["month"],
+            y=df[value_col],
+            mode="markers",
+            name="Actual",
+            marker={"color": COLORS[2], "size": 6},
+        )
+    )
+
+    # Pre-period regression line
+    if len(pre_df) >= 2:
+        pre_x = pre_df["month_idx"].values
+        pre_y = pre_df[value_col].dropna().values
+        if len(pre_y) >= 2:
+            slope, intercept, _, _, _ = stats.linregress(pre_x[: len(pre_y)], pre_y)
+            pre_fit = slope * pre_x + intercept
+            fig.add_trace(
+                go.Scatter(
+                    x=pre_df["month"],
+                    y=pre_fit,
+                    mode="lines",
+                    name=f"Pre-trend (slope={slope:.2f})",
+                    line={"color": COLORS[0], "width": 2},
+                )
+            )
+
+    # Post-period regression line
+    if len(post_df) >= 2:
+        post_x = post_df["month_idx"].values
+        post_y = post_df[value_col].dropna().values
+        if len(post_y) >= 2:
+            slope, intercept, _, _, _ = stats.linregress(post_x[: len(post_y)], post_y)
+            post_fit = slope * post_x + intercept
+            fig.add_trace(
+                go.Scatter(
+                    x=post_df["month"],
+                    y=post_fit,
+                    mode="lines",
+                    name=f"Post-trend (slope={slope:.2f})",
+                    line={"color": COLORS[1], "width": 2},
+                )
+            )
+
+    fig.update_layout(
+        title=title or f"Trend Comparison: {value_col}",
+        xaxis_title="Month",
+        yaxis_title=value_col,
+        template=THEME,
+        hovermode="x unified",
+    )
+
+    _add_breakpoint_line(fig, breakpoint)
+
+    return fig
+
+
+def create_effect_size_heatmap(
+    results_df: pd.DataFrame,
+    repo_names: dict[int, str] | None = None,
+) -> go.Figure:
+    """Create heatmap of effect sizes across repos and metrics.
+
+    Args:
+        results_df: DataFrame from aggregate_cohort_results()
+        repo_names: Optional dict mapping repo_id -> repo_name
+
+    Returns:
+        Plotly Figure object
+    """
+    # Find effect size columns
+    effect_cols = [c for c in results_df.columns if c.endswith("_effect_size")]
+    metrics = [c.replace("_effect_size", "") for c in effect_cols]
+
+    # Build matrix
+    z_values = []
+    y_labels = []
+
+    for _, row in results_df.iterrows():
+        repo_id = row["repo_id"]
+        label = (
+            repo_names.get(repo_id, f"Repo {repo_id}")
+            if repo_names
+            else f"Repo {repo_id}"
+        )
+        y_labels.append(label)
+
+        row_values = []
+        for col in effect_cols:
+            val = row.get(col)
+            row_values.append(val if pd.notna(val) else 0)
+        z_values.append(row_values)
+
+    fig = go.Figure(
+        data=go.Heatmap(
+            z=z_values,
+            x=metrics,
+            y=y_labels,
+            colorscale="RdBu",
+            zmid=0,
+            text=[[f"{v:.2f}" if v != 0 else "" for v in row] for row in z_values],
+            texttemplate="%{text}",
+            hovertemplate="Repo: %{y}<br>Metric: %{x}<br>Effect Size: %{z:.3f}<extra></extra>",
+        )
+    )
+
+    fig.update_layout(
+        title="Effect Size Heatmap (Cohen's d / Rank-Biserial)",
+        xaxis_title="Metric",
+        yaxis_title="Repository",
+        template=THEME,
+        height=max(400, len(y_labels) * 30),
+    )
+
+    return fig
+
+
+def create_statistical_summary_table(
+    summary_data: list[dict],
+) -> go.Figure:
+    """Create formatted table of statistical results.
+
+    Args:
+        summary_data: List of dicts with metric, p_value, effect_size, delta, pct_change
+
+    Returns:
+        Plotly Figure object (table)
+    """
+    if not summary_data:
+        return go.Figure()
+
+    df = pd.DataFrame(summary_data)
+
+    # Format p-values with significance markers
+    def format_p(p):
+        if pd.isna(p):
+            return "N/A"
+        if p < 0.001:
+            return f"{p:.4f} ***"
+        if p < 0.01:
+            return f"{p:.4f} **"
+        if p < 0.05:
+            return f"{p:.4f} *"
+        return f"{p:.4f}"
+
+    df["p_value_fmt"] = df["p_value"].apply(format_p)
+    df["effect_size_fmt"] = df["effect_size"].apply(
+        lambda x: f"{x:.3f}" if pd.notna(x) else "N/A"
+    )
+    df["delta_fmt"] = df["delta"].apply(lambda x: f"{x:+.2f}" if pd.notna(x) else "N/A")
+    df["pct_change_fmt"] = df["pct_change"].apply(
+        lambda x: f"{x:+.1f}%" if pd.notna(x) else "N/A"
+    )
+
+    fig = go.Figure(
+        data=[
+            go.Table(
+                header={
+                    "values": ["Metric", "p-value", "Effect Size", "Delta", "% Change"],
+                    "fill_color": "paleturquoise",
+                    "align": "left",
+                },
+                cells={
+                    "values": [
+                        df["metric"],
+                        df["p_value_fmt"],
+                        df["effect_size_fmt"],
+                        df["delta_fmt"],
+                        df["pct_change_fmt"],
+                    ],
+                    "fill_color": "lavender",
+                    "align": "left",
+                },
+            )
+        ]
+    )
+
+    fig.update_layout(
+        title="Statistical Summary (* p<0.05, ** p<0.01, *** p<0.001)",
+        template=THEME,
+    )
+
+    return fig
+
+
+def create_cohort_overview_chart(
+    cohort_data: dict[str, dict],
+    metric: str,
+    title: str | None = None,
+) -> go.Figure:
+    """Create horizontal bar chart showing pre/post change for all repos.
+
+    Args:
+        cohort_data: Dict mapping repo_name -> {pct_change, is_significant}
+        metric: Metric name
+        title: Chart title
+
+    Returns:
+        Plotly Figure object
+    """
+    repos = list(cohort_data.keys())
+    changes = [cohort_data[r].get("pct_change", 0) or 0 for r in repos]
+    sig = [cohort_data[r].get("is_significant", False) for r in repos]
+
+    # Sort by change
+    sorted_data = sorted(zip(repos, changes, sig, strict=False), key=lambda x: x[1])
+    repos, changes, sig = (
+        zip(*sorted_data, strict=False) if sorted_data else ([], [], [])
+    )
+
+    colors = [COLORS[1] if s else COLORS[0] for s in sig]
+
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                y=repos,
+                x=changes,
+                orientation="h",
+                marker_color=colors,
+                text=[f"{c:+.1f}%" for c in changes],
+                textposition="outside",
+            )
+        ]
+    )
+
+    fig.add_vline(x=0, line_dash="solid", line_color="black", line_width=1)
+
+    fig.update_layout(
+        title=title or f"{metric}: Percentage Change by Repository",
+        xaxis_title="% Change (Post vs Pre AI Era)",
+        yaxis_title="Repository",
+        template=THEME,
+        height=max(400, len(repos) * 25),
+        showlegend=False,
+    )
+
+    # Add legend manually
+    fig.add_trace(
+        go.Scatter(
+            x=[None],
+            y=[None],
+            mode="markers",
+            marker={"color": COLORS[1]},
+            name="Significant (p<0.05)",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=[None],
+            y=[None],
+            mode="markers",
+            marker={"color": COLORS[0]},
+            name="Not Significant",
+        )
+    )
+    fig.update_layout(showlegend=True)
+
+    return fig
+
+
+def create_correlation_heatmap(
+    corr_matrix: "pd.DataFrame",
+    title: str = "Correlation Matrix: AI Mentions vs Metrics",
+) -> go.Figure:
+    """Create heatmap showing correlations between AI mentions and other metrics.
+
+    Args:
+        corr_matrix: Correlation matrix DataFrame
+        title: Chart title
+
+    Returns:
+        Plotly Figure object
+    """
+    # Filter to show AI mention correlations more prominently
+    labels = corr_matrix.columns.tolist()
+
+    fig = go.Figure(
+        data=go.Heatmap(
+            z=corr_matrix.values,
+            x=labels,
+            y=labels,
+            colorscale="RdBu_r",
+            zmid=0,
+            zmin=-1,
+            zmax=1,
+            text=corr_matrix.round(2).values,
+            texttemplate="%{text}",
+            textfont={"size": 10},
+            hovertemplate="<b>%{x}</b> vs <b>%{y}</b><br>Correlation: %{z:.3f}<extra></extra>",
+        )
+    )
+
+    fig.update_layout(
+        title=title,
+        template=THEME,
+        height=500,
+        width=700,
+        xaxis={"tickangle": 45},
+    )
+
+    return fig
+
+
+def create_seasonality_chart(
+    df: "pd.DataFrame",
+    value_col: str,
+    title: str = "Monthly Seasonality Pattern",
+) -> go.Figure:
+    """Create chart showing monthly seasonal patterns.
+
+    Args:
+        df: DataFrame with 'month' column
+        value_col: Column to analyze
+        title: Chart title
+
+    Returns:
+        Plotly Figure object
+    """
+    df_copy = df.copy()
+    df_copy["month_num"] = df_copy["month"].str[-2:].astype(int)
+
+    monthly_stats = df_copy.groupby("month_num")[value_col].agg(["mean", "std"])
+    months = [
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May",
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep",
+        "Oct",
+        "Nov",
+        "Dec",
+    ]
+
+    fig = go.Figure()
+
+    # Bar for means
+    fig.add_trace(
+        go.Bar(
+            x=months,
+            y=monthly_stats["mean"],
+            error_y={"type": "data", "array": monthly_stats["std"], "visible": True},
+            marker_color=COLORS[0],
+            name="Monthly Average",
+        )
+    )
+
+    # Overall mean line
+    overall_mean = df[value_col].mean()
+    fig.add_hline(
+        y=overall_mean,
+        line_dash="dash",
+        line_color="red",
+        annotation_text=f"Overall Mean: {overall_mean:.1f}",
+    )
+
+    fig.update_layout(
+        title=title,
+        xaxis_title="Month",
+        yaxis_title=value_col.replace("_", " ").title(),
+        template=THEME,
+    )
+
+    return fig
+
+
+def create_cohort_seasonality_summary(
+    seasonality_df: "pd.DataFrame",
+    title: str = "Seasonality Analysis Summary",
+) -> go.Figure:
+    """Create summary chart of seasonality across repos.
+
+    Args:
+        seasonality_df: DataFrame from analyze_seasonality_cohort()
+        title: Chart title
+
+    Returns:
+        Plotly Figure object
+    """
+    # Sort by seasonal strength
+    df = seasonality_df.dropna(subset=["seasonal_strength"]).copy()
+    df = df.sort_values("seasonal_strength", ascending=True)
+
+    colors = [COLORS[1] if s else COLORS[0] for s in df["has_seasonality"]]
+
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                y=df["repo"],
+                x=df["seasonal_strength"],
+                orientation="h",
+                marker_color=colors,
+                text=df["seasonal_strength"].round(3),
+                textposition="outside",
+            )
+        ]
+    )
+
+    fig.update_layout(
+        title=title,
+        xaxis_title="Seasonal Strength (higher = more seasonal)",
+        yaxis_title="Repository",
+        template=THEME,
+        height=max(400, len(df) * 25),
+    )
+
+    return fig

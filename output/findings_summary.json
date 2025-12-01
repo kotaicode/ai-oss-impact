@@ -1,0 +1,303 @@
+{
+  "analysis_date": "2025-12-01T14:57:11.863909",
+  "breakpoint": "2022-10",
+  "cohort_size": 21,
+  "metrics_analyzed": 12,
+  "significant_findings_count": 141,
+  "top_findings": [
+    {
+      "repo_short": "rust",
+      "metric": "issue_close_time",
+      "p_value": 0.0,
+      "effect_size": -3.7737,
+      "pct_change": -70.6
+    },
+    {
+      "repo_short": "typescript",
+      "metric": "issue_close_time",
+      "p_value": 0.0,
+      "effect_size": -3.3972,
+      "pct_change": -74.6
+    },
+    {
+      "repo_short": "pandas",
+      "metric": "issue_close_time",
+      "p_value": 0.0,
+      "effect_size": -2.3045,
+      "pct_change": -54.1
+    },
+    {
+      "repo_short": "pytorch",
+      "metric": "unique_authors",
+      "p_value": 0.0,
+      "effect_size": 2.0491,
+      "pct_change": 24.5
+    },
+    {
+      "repo_short": "lodash",
+      "metric": "issue_close_time",
+      "p_value": 0.0,
+      "effect_size": -1.8684,
+      "pct_change": -59.3
+    }
+  ],
+  "effect_size_summary": [
+    {
+      "metric": "commits",
+      "mean_effect": -0.10623809523809521,
+      "median_effect": -0.2367,
+      "large_pos": 2,
+      "large_neg": 3,
+      "interpretation": "negligible decrease"
+    },
+    {
+      "metric": "unique_authors",
+      "mean_effect": -0.10710476190476188,
+      "median_effect": -0.1981,
+      "large_pos": 1,
+      "large_neg": 2,
+      "interpretation": "negligible decrease"
+    },
+    {
+      "metric": "lines_added",
+      "mean_effect": -0.04636190476190477,
+      "median_effect": -0.0827,
+      "large_pos": 0,
+      "large_neg": 0,
+      "interpretation": "negligible decrease"
+    },
+    {
+      "metric": "lines_deleted",
+      "mean_effect": 0.03425238095238096,
+      "median_effect": 0.0041,
+      "large_pos": 0,
+      "large_neg": 0,
+      "interpretation": "negligible increase"
+    },
+    {
+      "metric": "prs_opened",
+      "mean_effect": 0.06664285714285714,
+      "median_effect": -0.0475,
+      "large_pos": 3,
+      "large_neg": 3,
+      "interpretation": "negligible increase"
+    },
+    {
+      "metric": "prs_merged",
+      "mean_effect": -0.06837142857142857,
+      "median_effect": -0.0885,
+      "large_pos": 3,
+      "large_neg": 4,
+      "interpretation": "negligible decrease"
+    },
+    {
+      "metric": "pr_merge_time",
+      "mean_effect": -0.111405,
+      "median_effect": -0.14785,
+      "large_pos": 1,
+      "large_neg": 1,
+      "interpretation": "negligible decrease"
+    },
+    {
+      "metric": "first_timer_prs",
+      "mean_effect": 0.0,
+      "median_effect": 0.0,
+      "large_pos": 0,
+      "large_neg": 0,
+      "interpretation": "negligible decrease"
+    },
+    {
+      "metric": "first_timer_merged",
+      "mean_effect": 0.0,
+      "median_effect": 0.0,
+      "large_pos": 0,
+      "large_neg": 0,
+      "interpretation": "negligible decrease"
+    },
+    {
+      "metric": "issues_opened",
+      "mean_effect": -0.7385,
+      "median_effect": -0.7519,
+      "large_pos": 1,
+      "large_neg": 9,
+      "interpretation": "medium decrease"
+    },
+    {
+      "metric": "issues_closed",
+      "mean_effect": -0.7106049999999999,
+      "median_effect": -0.7568,
+      "large_pos": 1,
+      "large_neg": 9,
+      "interpretation": "medium decrease"
+    },
+    {
+      "metric": "issue_close_time",
+      "mean_effect": -1.1241800000000002,
+      "median_effect": -0.8362,
+      "large_pos": 0,
+      "large_neg": 11,
+      "interpretation": "large decrease"
+    }
+  ],
+  "ai_mention_summary": [
+    {
+      "repo": "ansible",
+      "pre_ai_rate": 0.08060606060606061,
+      "post_ai_rate": 0.13486486486486485,
+      "total_ai_mentions": 20.0,
+      "ai_rate_change": 0.054258804258804236
+    },
+    {
+      "repo": "django",
+      "pre_ai_rate": 0.6054545454545454,
+      "post_ai_rate": 0.8962162162162163,
+      "total_ai_mentions": 100.0,
+      "ai_rate_change": 0.2907616707616709
+    },
+    {
+      "repo": "express",
+      "pre_ai_rate": 0.0,
+      "post_ai_rate": 0.07945945945945945,
+      "total_ai_mentions": 2.0,
+      "ai_rate_change": 0.07945945945945945
+    },
+    {
+      "repo": "react",
+      "pre_ai_rate": 0.2418181818181818,
+      "post_ai_rate": 0.26459459459459456,
+      "total_ai_mentions": 48.0,
+      "ai_rate_change": 0.022776412776412763
+    },
+    {
+      "repo": "fastapi",
+      "pre_ai_rate": 0.04151515151515152,
+      "post_ai_rate": 0.7856756756756756,
+      "total_ai_mentions": 44.0,
+      "ai_rate_change": 0.7441605241605241
+    },
+    {
+      "repo": "fastify",
+      "pre_ai_rate": 0.0,
+      "post_ai_rate": 0.7224324324324324,
+      "total_ai_mentions": 17.0,
+      "ai_rate_change": 0.7224324324324324
+    },
+    {
+      "repo": "go",
+      "pre_ai_rate": 0.1524242424242424,
+      "post_ai_rate": 0.021351351351351352,
+      "total_ai_mentions": 24.0,
+      "ai_rate_change": -0.13107289107289105
+    },
+    {
+      "repo": "terraform",
+      "pre_ai_rate": 0.12,
+      "post_ai_rate": 0.16054054054054054,
+      "total_ai_mentions": 20.0,
+      "ai_rate_change": 0.04054054054054054
+    },
+    {
+      "repo": "transformers",
+      "pre_ai_rate": 1.043030303030303,
+      "post_ai_rate": 3.657567567567568,
+      "total_ai_mentions": 1078.0,
+      "ai_rate_change": 2.614537264537265
+    },
+    {
+      "repo": "lodash",
+      "pre_ai_rate": 0.0,
+      "post_ai_rate": 1.01,
+      "total_ai_mentions": 1.0,
+      "ai_rate_change": 1.01
+    },
+    {
+      "repo": "typescript",
+      "pre_ai_rate": 0.2084848484848485,
+      "post_ai_rate": 2.087027027027027,
+      "total_ai_mentions": 102.0,
+      "ai_rate_change": 1.8785421785421783
+    },
+    {
+      "repo": "numpy",
+      "pre_ai_rate": 0.03393939393939394,
+      "post_ai_rate": 0.1256756756756757,
+      "total_ai_mentions": 25.0,
+      "ai_rate_change": 0.09173628173628176
+    },
+    {
+      "repo": "flask",
+      "pre_ai_rate": 0.07757575757575758,
+      "post_ai_rate": 0.02972972972972973,
+      "total_ai_mentions": 2.0,
+      "ai_rate_change": -0.047846027846027844
+    },
+    {
+      "repo": "pandas",
+      "pre_ai_rate": 0.3090909090909091,
+      "post_ai_rate": 0.3959459459459459,
+      "total_ai_mentions": 116.0,
+      "ai_rate_change": 0.08685503685503682
+    },
+    {
+      "repo": "prettier",
+      "pre_ai_rate": 0.41151515151515156,
+      "post_ai_rate": 0.6848648648648649,
+      "total_ai_mentions": 77.0,
+      "ai_rate_change": 0.2733497133497133
+    },
+    {
+      "repo": "requests",
+      "pre_ai_rate": 0.0,
+      "post_ai_rate": 0.20783783783783785,
+      "total_ai_mentions": 1.0,
+      "ai_rate_change": 0.20783783783783785
+    },
+    {
+      "repo": "pytorch",
+      "pre_ai_rate": 0.06212121212121212,
+      "post_ai_rate": 0.795135135135135,
+      "total_ai_mentions": 851.0,
+      "ai_rate_change": 0.7330139230139229
+    },
+    {
+      "repo": "rust",
+      "pre_ai_rate": 0.2387878787878788,
+      "post_ai_rate": 0.32216216216216215,
+      "total_ai_mentions": 667.0,
+      "ai_rate_change": 0.08337428337428335
+    },
+    {
+      "repo": "scikit-learn",
+      "pre_ai_rate": 0.03272727272727273,
+      "post_ai_rate": 1.601891891891892,
+      "total_ai_mentions": 197.0,
+      "ai_rate_change": 1.5691646191646194
+    },
+    {
+      "repo": "svelte",
+      "pre_ai_rate": 0.14939393939393938,
+      "post_ai_rate": 0.2008108108108108,
+      "total_ai_mentions": 19.0,
+      "ai_rate_change": 0.05141687141687143
+    },
+    {
+      "repo": "core",
+      "pre_ai_rate": 0.24212121212121213,
+      "post_ai_rate": 0.3108108108108108,
+      "total_ai_mentions": 23.0,
+      "ai_rate_change": 0.06868959868959867
+    }
+  ],
+  "seasonality_summary": {
+    "repos_with_seasonality": 2,
+    "total_repos": 21
+  },
+  "correlation_with_ai": {
+    "merged_count": 0.07425823025090991,
+    "avg_time_to_merge_days": -0.06210385592248485,
+    "unique_authors": 0.061594658052445204,
+    "opened_count": 0.020851727771417347,
+    "commit_count": -0.007057389646113375,
+    "lines_added": -0.004964315711567302
+  }
+}
