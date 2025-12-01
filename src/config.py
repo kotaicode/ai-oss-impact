@@ -45,35 +45,100 @@ PRIMARY_BREAKPOINT = "2022-10"
 
 # Breakpoint presets for dashboard comparison
 BREAKPOINT_PRESETS = {
-    "copilot-chatgpt": {
-        "date": "2022-10",
-        "name": "Copilot GA + ChatGPT",
-        "description": "GitHub Copilot GA, ChatGPT launch",
+    "github-copilot": {
+        "date": "2021-06",
+        "name": "GitHub Copilot",
+        "description": "Initial announcement of GitHub Copilot",
+    },
+    "chatgpt-launch": {
+        "date": "2022-11",
+        "name": "ChatGPT",
+        "description": "Public launch of ChatGPT",
     },
     "gpt-4": {
         "date": "2023-03",
         "name": "GPT-4",
-        "description": "GPT-4 release",
+        "description": "GPT-4 model release",
     },
+    # "llama-1": {
+    #     "date": "2023-02",
+    #     "name": "LLaMA",
+    #     "description": "Meta’s first LLaMA models",
+    # },
+    "chatgpt-plus": {
+        "date": "2023-02",
+        "name": "ChatGPT Plus",
+        "description": "Paid tier for ChatGPT",
+    },
+    # "gpt-4v": {
+    #     "date": "2023-09",
+    #     "name": "GPT-4V",
+    #     "description": "Vision-enabled GPT-4",
+    # },
     "gpt-4-turbo": {
         "date": "2023-11",
         "name": "GPT-4 Turbo",
-        "description": "GPT-4 Turbo with 128K context",
+        "description": "Cheaper, faster GPT-4",
     },
-    "claude-3-opus": {
+    "claude-2": {
+        "date": "2023-07",
+        "name": "Claude 2",
+        "description": "Anthropic’s upgraded Claude",
+    },
+    # "llama-2": {
+    #     "date": "2023-07",
+    #     "name": "LLaMA 2",
+    #     "description": "Open-weight LLaMA v2 release",
+    # },
+    # "midjourney-v5": {
+    #     "date": "2023-03",
+    #     "name": "Midjourney v5",
+    #     "description": "Major image quality upgrade",
+    # },
+    # "gpt-store": {
+    #     "date": "2024-01",
+    #     "name": "GPT Store",
+    #     "description": "Marketplace for custom GPTs",
+    # },
+    "claude-3": {
         "date": "2024-03",
-        "name": "Claude 3 Opus",
-        "description": "Claude 3 family launch",
+        "name": "Claude 3",
+        "description": "Opus/Sonnet/Haiku release",
+    },
+    "claude-code": {
+        "date": "2024-05",
+        "name": "Claude Code",
+        "description": "Anthropic’s coding assistant",
+    },
+    "gpt-4o": {
+        "date": "2024-05",
+        "name": "GPT-4o",
+        "description": "Multimodal ‘Omni’ model",
+    },
+    "llama-3": {
+        "date": "2024-04",
+        "name": "LLaMA 3",
+        "description": "Next-gen open models",
     },
     "claude-3.5-sonnet": {
         "date": "2024-06",
         "name": "Claude 3.5 Sonnet",
-        "description": "Claude 3.5 Sonnet release",
+        "description": "3.5-series speed upgrade",
     },
     "claude-3.5-sonnet-v2": {
         "date": "2024-10",
         "name": "Claude 3.5 Sonnet v2",
-        "description": "Claude 3.5 Sonnet update",
+        "description": "Refined 3.5 release",
+    },
+    "gpt-5": {
+        "date": "2025-08",
+        "name": "GPT-5",
+        "description": "Next-gen OpenAI model",
+    },
+    "claude-opus-4.1": {
+        "date": "2025-08",
+        "name": "Claude Opus 4.1",
+        "description": "Improved reasoning/coding",
     },
 }
 

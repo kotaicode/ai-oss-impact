@@ -248,8 +248,9 @@ def fetch_commits_from_git(
     record_sep = "---END_COMMIT_RECORD---"
     field_sep = "---FIELD_SEP---"
 
-    # Format: hash|author|date|subject|body, followed by numstat
-    log_format = f"%H{field_sep}%an{field_sep}%ai{field_sep}%s{field_sep}%b{record_sep}"
+    # Format: hash|parents|author|date|subject|body, followed by numstat
+    # %P = parent hashes (empty for root/graft commits in shallow clones)
+    log_format = f"%H{field_sep}%P{field_sep}%an{field_sep}%ai{field_sep}%s{field_sep}%b{record_sep}"
 
     try:
         result = _run_git(
@@ -318,14 +319,15 @@ def fetch_commits_from_git(
 
             # Parse this commit's header
             fields = header_line.split(field_sep)
-            if len(fields) >= 4:
+            if len(fields) >= 5:
                 commits_data.append(
                     {
                         "hash": fields[0].strip(),
-                        "author": fields[1].strip(),
-                        "date_str": fields[2].strip(),
-                        "subject": fields[3].strip(),
-                        "body": fields[4].strip() if len(fields) > 4 else "",
+                        "parents": fields[1].strip(),  # Empty for root/graft commits
+                        "author": fields[2].strip(),
+                        "date_str": fields[3].strip(),
+                        "subject": fields[4].strip(),
+                        "body": fields[5].strip() if len(fields) > 5 else "",
                         "numstat": [],  # Will be filled from next block
                     }
                 )
@@ -336,6 +338,7 @@ def fetch_commits_from_git(
                 commits_data[-1]["numstat"] = numstat_lines
 
     # Process all commits
+    graft_commits_skipped = 0
     for commit in commits_data:
         # Parse date
         try:
@@ -348,7 +351,15 @@ def fetch_commits_from_git(
         if not (start_month <= month <= end_month):
             continue
 
-        lines_added, lines_deleted, files = _parse_numstat_block(commit["numstat"])
+        # Skip numstat for root/graft commits (no parents in shallow clone)
+        # These show ALL existing lines as "added" which skews the data
+        is_graft_commit = not commit.get("parents", "").strip()
+
+        if is_graft_commit:
+            lines_added, lines_deleted, files = 0, 0, 0
+            graft_commits_skipped += 1
+        else:
+            lines_added, lines_deleted, files = _parse_numstat_block(commit["numstat"])
 
         # Update monthly data
         data = monthly_data[month]
@@ -368,6 +379,11 @@ def fetch_commits_from_git(
     logger.info(
         f"[GIT-COMMITS] Extracted {total_commits} commits "
         f"across {len(monthly_data)} months"
+        + (
+            f" (skipped numstat for {graft_commits_skipped} graft commits)"
+            if graft_commits_skipped
+            else ""
+        )
     )
 
     # Convert to CommitsMonthly models
