@@ -23,6 +23,14 @@ def load_data():
 
 def render() -> None:
     """Render the AI adoption page."""
+    st.markdown(
+        """
+        Track how often AI tools are mentioned in commits and PRs across repositories.
+        **AI mentions** include keywords like *copilot*, *chatgpt*, *gpt-4*, *claude*,
+        *cursor*, and similar terms found in commit messages and PR descriptions.
+        """
+    )
+
     # Use global breakpoint from timeline
     breakpoint = st.session_state.get("breakpoint", PRIMARY_BREAKPOINT)
 
@@ -39,6 +47,10 @@ def render() -> None:
 
     # Top-level KPIs
     st.subheader("AI Adoption Overview")
+    st.caption(
+        "Comparing AI mention rates before vs after the breakpoint. "
+        "Rate = percentage of commits/PRs mentioning AI tools."
+    )
     col1, col2, col3, col4 = st.columns(4)
 
     with col1:
@@ -77,6 +89,10 @@ def render() -> None:
 
 def render_rankings(adoption_df: pd.DataFrame) -> None:
     """Render AI adoption rankings."""
+    st.caption(
+        "Which repositories mention AI tools most often? "
+        "And which ones saw the biggest increase after the breakpoint?"
+    )
     col1, col2 = st.columns(2)
 
     with col1:
@@ -135,6 +151,10 @@ def render_rankings(adoption_df: pd.DataFrame) -> None:
 def render_time_series(cohort_data: dict, breakpoint: str) -> None:
     """Render AI mention time series."""
     st.subheader("AI Mention Rate Over Time")
+    st.caption(
+        "How has AI tool usage evolved month by month? "
+        "The vertical line marks the breakpoint."
+    )
 
     # Select repos to display
     repo_options = [r.full_name for r in cohort_data.values()]
@@ -191,8 +211,13 @@ def render_correlations(cohort_data: dict) -> None:
 
     st.markdown(
         """
-        Correlation between AI mention rate and other development metrics.
-        Positive values indicate metrics that increase when AI mentions increase.
+        Do repos that mention AI more also show changes in other metrics?
+        **Correlation** measures if two things move together:
+        - **+1.0**: Perfect positive — when one goes up, the other always goes up
+        - **0**: No relationship
+        - **-1.0**: Perfect negative — when one goes up, the other goes down
+
+        Values above **0.3** or below **-0.3** suggest a meaningful relationship.
         """
     )
 

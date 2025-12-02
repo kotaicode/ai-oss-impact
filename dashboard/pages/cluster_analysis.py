@@ -33,6 +33,14 @@ def load_data():
 
 def render() -> None:
     """Render the cluster analysis page."""
+    st.markdown(
+        """
+        Repositories are grouped into **clusters** by technology (e.g., *js-frontend*,
+        *python-data*, *devops-infra*). Compare repos within a cluster, or see how
+        different clusters compare to each other.
+        """
+    )
+
     # View mode selection
     view_mode = st.radio(
         "View Mode",
@@ -68,6 +76,11 @@ def render_within_cluster(
     metric: str,
 ) -> None:
     """Render within-cluster comparison view."""
+    st.caption(
+        "Compare repositories that share similar technology stacks. "
+        "Are some repos in the cluster changing more than others?"
+    )
+
     # Cluster selector
     cluster = cluster_filter(include_all=False, key="within_cluster")
 
@@ -137,6 +150,11 @@ def render_across_clusters(
     metric: str,
 ) -> None:
     """Render across-clusters comparison view."""
+    st.caption(
+        "How do different technology categories compare? "
+        "See which clusters show the strongest changes for the selected metric."
+    )
+
     st.subheader("Cluster Performance Comparison")
 
     # Aggregate by cluster

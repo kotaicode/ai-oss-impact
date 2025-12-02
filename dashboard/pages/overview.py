@@ -22,6 +22,14 @@ def load_data(cluster: str | None = None):
 
 def render() -> None:
     """Render the overview page."""
+    st.markdown(
+        """
+        A high-level summary of development pattern changes across all analyzed
+        repositories. Use the **Effect Size Matrix** to quickly spot which repos
+        and metrics show the biggest changes.
+        """
+    )
+
     # Sidebar filters
     with st.sidebar:
         st.subheader("Filters")
@@ -56,7 +64,13 @@ def render() -> None:
     with col1:
         # Effect size heatmap
         st.subheader("Effect Size Matrix")
-        st.markdown("Cohen's d effect sizes for pre/post AI era comparison")
+        st.markdown(
+            """
+            Each cell shows *how much* a metric changed after the breakpoint.
+            **Blue = increased**, **Red = decreased**. Values > 0.8 or < -0.8
+            indicate large, meaningful changes.
+            """
+        )
 
         effect_matrix = get_effect_size_matrix(cohort_data, breakpoint)
         if not effect_matrix.empty:
@@ -97,6 +111,10 @@ def render() -> None:
     with col2:
         # Significant findings
         st.subheader("Top Findings")
+        st.caption(
+            "Statistically significant changes (p < 0.05) — "
+            "these are unlikely to be random."
+        )
 
         findings = get_significant_findings(
             cohort_data, alpha=0.05, breakpoint=breakpoint

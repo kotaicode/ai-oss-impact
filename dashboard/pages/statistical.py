@@ -31,6 +31,20 @@ def load_data():
 
 def render() -> None:
     """Render the statistical analysis page."""
+    # Intro explanation
+    st.markdown(
+        """
+        This page helps you understand whether the changes we observe in development
+        patterns are **real and meaningful**, or just random variation.
+        """
+    )
+
+    # Quick reference
+    st.info(
+        "**Quick guide:** Effect size (Cohen's d) measures *how big* the change is "
+        "(|d| ≥ 0.8 = large). p-value tells us *confidence* it's real (p < 0.05 = significant)."
+    )
+
     # Sidebar filters
     with st.sidebar:
         st.subheader("Configuration")
@@ -70,6 +84,13 @@ def render_effect_sizes(
 ) -> None:
     """Render effect size analysis."""
     st.subheader("Effect Size Overview")
+    st.markdown(
+        """
+        This table shows the **average magnitude of change** for each metric across all
+        repositories. "Large Positive" means repos where the metric increased significantly
+        after the breakpoint; "Large Negative" means it decreased significantly.
+        """
+    )
 
     # Cohort-level effect sizes
     effect_summary = get_cohort_effect_sizes(cohort_data, breakpoint)
@@ -93,6 +114,12 @@ def render_effect_sizes(
 
     # Effect size matrix heatmap
     st.subheader("Effect Size Heatmap")
+    st.markdown(
+        """
+        The heatmap below shows effect sizes for each repository (rows) and metric (columns).
+        **Blue = increase** after breakpoint, **Red = decrease**. Darker colors mean larger changes.
+        """
+    )
 
     effect_matrix = get_effect_size_matrix(cohort_data, breakpoint)
     if not effect_matrix.empty:
@@ -154,6 +181,13 @@ def render_significant_findings(
 ) -> None:
     """Render significant findings."""
     st.subheader(f"Significant Findings (α = {alpha})")
+    st.markdown(
+        f"""
+        These are the changes we're confident are **real, not random**.
+        With α = {alpha}, we're saying: "Show me changes that have less than
+        a {int(alpha * 100)}% probability of being due to chance."
+        """
+    )
 
     findings = get_significant_findings(cohort_data, alpha=alpha, breakpoint=breakpoint)
 
@@ -209,6 +243,13 @@ def render_distributions(
 ) -> None:
     """Render distribution analysis."""
     st.subheader("Effect Size Distribution")
+    st.markdown(
+        """
+        This view shows how effect sizes are distributed across all repositories
+        for the selected metric. It helps identify **outliers** — repos that changed
+        much more (or less) than others.
+        """
+    )
 
     effect_matrix = get_effect_size_matrix(cohort_data, breakpoint)
 

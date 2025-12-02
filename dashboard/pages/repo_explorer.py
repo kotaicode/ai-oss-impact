@@ -31,6 +31,14 @@ from src.config import PRIMARY_BREAKPOINT
 
 def render() -> None:
     """Render the repo explorer page."""
+    st.markdown(
+        """
+        Dive deep into individual repositories or compare multiple repos side-by-side.
+        Select a **metric** to see how it changed over time, with the breakpoint
+        marked on the chart.
+        """
+    )
+
     # Sidebar filters
     with st.sidebar:
         st.subheader("Filters")
@@ -103,6 +111,10 @@ def render_single_repo(repo_id: int, breakpoint: str, metric: str) -> None:
 
     # Statistical analysis
     st.subheader("Statistical Analysis")
+    st.caption(
+        "Comparing the selected metric before vs after the breakpoint. "
+        "A significant result (✅) means the change is unlikely to be random."
+    )
     analysis = analyze_repo(repo_data, breakpoint)
 
     if metric in analysis:

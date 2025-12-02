@@ -26,8 +26,8 @@ st.markdown(
     /* Hide auto-generated page links */
     [data-testid="stSidebarNav"] {display: none;}
 
-    /* Martel font for all text */
-    html, body, [class*="css"], .stApp, .stMarkdown, p, span, div, label {
+    /* Martel font for all text (excluding expander internals) */
+    html, body, [class*="css"], .stApp, .stMarkdown, p, span, div {
         font-family: 'Martel', serif !important;
     }
 
