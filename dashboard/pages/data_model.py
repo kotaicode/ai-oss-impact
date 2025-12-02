@@ -67,38 +67,34 @@ def render_repo_catalog() -> None:
         "and technology stack."
     )
 
-    # Group repos by cluster
+    # Group repos by cluster - display as plain list
     clusters = repos_df.groupby("cluster")
 
     for cluster_name, cluster_repos in clusters:
         repo_count = len(cluster_repos)
-        with st.expander(f"**{cluster_name}** ({repo_count} repos)", expanded=False):
-            for _, repo in cluster_repos.iterrows():
-                repo_id = int(repo["id"])  # type: ignore[arg-type]
-                full_name = repo["full_name"]
-                language = repo.get("language", "Unknown")
-                stars = repo.get("stars", 0)
+        st.markdown(f"**{cluster_name}** ({repo_count} repos)")
 
-                # Get stats from cohort data if available
-                commits = prs = issues = contributors = 0
-                if repo_id in cohort_data:
-                    rd = cohort_data[repo_id]
-                    if not rd.commits.empty:
-                        commits = int(rd.commits["commit_count"].sum())
-                    if not rd.prs.empty:
-                        prs = int(rd.prs["opened_count"].sum())
-                    if not rd.issues.empty:
-                        issues = int(rd.issues["opened_count"].sum())
-                    contributors = len(rd.contributors)
+        for _, repo in cluster_repos.iterrows():
+            repo_id = int(repo["id"])  # type: ignore[arg-type]
+            full_name = repo["full_name"]
+            language = repo.get("language", "Unknown")
+            stars = repo.get("stars", 0)
 
-                st.markdown(
-                    f"**[{full_name}](https://github.com/{full_name})** "
-                    f"· {language} · ⭐ {stars:,}"
-                )
-                st.caption(
-                    f"Commits: {commits:,} · PRs: {prs:,} · "
-                    f"Issues: {issues:,} · Contributors: {contributors:,}"
-                )
+            # Get stats from cohort data if available
+            commits = prs = contributors = 0
+            if repo_id in cohort_data:
+                rd = cohort_data[repo_id]
+                if not rd.commits.empty:
+                    commits = int(rd.commits["commit_count"].sum())
+                if not rd.prs.empty:
+                    prs = int(rd.prs["opened_count"].sum())
+                contributors = len(rd.contributors)
+
+            st.markdown(
+                f"- [{full_name}](https://github.com/{full_name}) "
+                f"· {language} · ⭐ {stars:,} · "
+                f"{commits:,} commits · {prs:,} PRs · {contributors:,} contributors"
+            )
 
     st.markdown("---")
 
@@ -308,12 +304,12 @@ def render_schemas() -> None:
     }
 
     for table_name, info in schemas.items():
-        with st.expander(f"📋 {table_name}", expanded=False):
-            st.markdown(f"*{info['description']}*")
-            st.markdown("| Column | Type | Description |")
-            st.markdown("|--------|------|-------------|")
-            for col, dtype, desc in info["columns"]:
-                st.markdown(f"| `{col}` | {dtype} | {desc} |")
+        st.markdown(f"**{table_name}** - *{info['description']}*")
+        st.markdown("| Column | Type | Description |")
+        st.markdown("|--------|------|-------------|")
+        for col, dtype, desc in info["columns"]:
+            st.markdown(f"| `{col}` | {dtype} | {desc} |")
+        st.markdown("")
 
 
 def render_metrics() -> None:
