@@ -429,6 +429,7 @@ def create_heatmap(
     title: str = "",
     color_scale: str = "RdBu_r",
     center_zero: bool = True,
+    height: int | None = None,
 ) -> go.Figure:
     """Create a heatmap.
 
@@ -440,6 +441,7 @@ def create_heatmap(
         title: Chart title
         color_scale: Plotly color scale
         center_zero: Center color scale at zero
+        height: Chart height in pixels (optional)
 
     Returns:
         Plotly figure
@@ -463,10 +465,14 @@ def create_heatmap(
         )
     )
 
-    fig.update_layout(
-        title=title,
-        template="plotly_white",
-    )
+    layout_opts: dict = {
+        "title": title,
+        "template": "plotly_white",
+    }
+    if height:
+        layout_opts["height"] = height
+
+    fig.update_layout(**layout_opts)
 
     return fig
 

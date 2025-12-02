@@ -90,6 +90,7 @@ def render() -> None:
                         y_col="repo",
                         value_col="effect_size",
                         title="Effect Sizes by Repository and Metric",
+                        height=600,
                     )
                     render_chart(fig, chart_id="overview_effect_heatmap")
 
