@@ -56,7 +56,7 @@ def render_chart(
         )
 
         # Generate filename from chart title or ID
-        title = fig.layout.title.text if fig.layout.title else "chart"
+        title = fig.layout.title.text if fig.layout.title else "chart"  # type: ignore[union-attr]
         safe_title = "".join(c if c.isalnum() else "_" for c in str(title)[:30])
         filename = f"{safe_title}_{datetime.now().strftime('%Y%m%d')}.png"
 
@@ -153,12 +153,12 @@ def generate_png_with_annotations(
     )
 
     # Add annotations to figure
-    existing = list(export_fig.layout.annotations or [])
+    existing = list(export_fig.layout.annotations or [])  # type: ignore[union-attr]
     export_fig.update_layout(annotations=existing + annotations_to_add)
 
     # Adjust margins for text
-    current_margin = export_fig.layout.margin or {}
-    new_bottom = (current_margin.b or 80) + text_height
+    current_margin = export_fig.layout.margin or {}  # type: ignore[union-attr]
+    new_bottom = (current_margin.b or 80) + text_height  # type: ignore[union-attr]
     export_fig.update_layout(margin={"b": new_bottom, "l": 80, "r": 80, "t": 80})
 
     # Export to PNG bytes

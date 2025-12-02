@@ -33,7 +33,7 @@ _DEFAULT_TEST_REPO = "fastapi/fastapi"
 _DEFAULT_DATE_RANGE = ("2020-01", "2025-10")
 
 # Load settings and apply overrides
-_settings = Settings()
+_settings = Settings()  # type: ignore[call-arg]
 TEST_REPO = _settings.test_repo or _DEFAULT_TEST_REPO
 DATE_RANGE = (
     _settings.date_range_start or _DEFAULT_DATE_RANGE[0],
@@ -217,7 +217,7 @@ CLUSTER_MAP = {
 
 def get_settings() -> Settings:
     """Load settings from environment."""
-    return Settings()
+    return Settings()  # type: ignore[call-arg]
 
 
 def get_cluster(repo_name: str) -> str:
@@ -231,7 +231,7 @@ def get_repos_to_collect() -> list[str]:
     If COLLECT_REPOS is set in .env.local, returns only those repos.
     Otherwise returns all repos from CLUSTER_MAP.
     """
-    settings = Settings()
+    settings = Settings()  # type: ignore[call-arg]
     if settings.collect_repos:
         return [r.strip() for r in settings.collect_repos.split(",") if r.strip()]
     return list(CLUSTER_MAP.keys())

@@ -51,7 +51,7 @@ def render_repo_catalog() -> None:
 
     # Summary metrics
     n_repos = len(repos_df)
-    n_clusters = repos_df["cluster"].nunique()
+    n_clusters = int(repos_df["cluster"].nunique())
     col1, col2 = st.columns(2)
     with col1:
         st.metric("Total Repositories", n_repos)
@@ -74,7 +74,7 @@ def render_repo_catalog() -> None:
         repo_count = len(cluster_repos)
         with st.expander(f"**{cluster_name}** ({repo_count} repos)", expanded=False):
             for _, repo in cluster_repos.iterrows():
-                repo_id = repo["id"]
+                repo_id = int(repo["id"])  # type: ignore[arg-type]
                 full_name = repo["full_name"]
                 language = repo.get("language", "Unknown")
                 stars = repo.get("stars", 0)
@@ -108,7 +108,7 @@ def render_repo_catalog() -> None:
     # Build comprehensive table
     table_data = []
     for _, repo in repos_df.iterrows():
-        repo_id = repo["id"]
+        repo_id = int(repo["id"])  # type: ignore[arg-type]
         row = {
             "Repository": repo["full_name"],
             "Cluster": repo["cluster"],
@@ -419,7 +419,7 @@ def render_coverage() -> None:
     col1, col2, col3 = st.columns(3)
     with col1:
         st.metric("Repositories", len(repos_df))
-        st.metric("Clusters", repos_df["cluster"].nunique())
+        st.metric("Clusters", int(repos_df["cluster"].nunique()))
     with col2:
         st.metric("Total Commits", f"{int(total_commits):,}")
         st.metric("Total PRs", f"{int(total_prs):,}")
@@ -436,7 +436,7 @@ def render_coverage() -> None:
 
     # Cluster summary
     st.markdown("### Cluster Breakdown")
-    cluster_counts = repos_df.groupby("cluster").size().reset_index(name="Repos")
+    cluster_counts = repos_df.groupby("cluster").size().reset_index(name="Repos")  # type: ignore[call-overload]
     cluster_counts = cluster_counts.sort_values("Repos", ascending=False)
     cluster_counts.columns = ["Cluster", "Repos"]
     st.dataframe(cluster_counts, use_container_width=True, hide_index=True)

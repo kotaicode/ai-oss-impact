@@ -23,7 +23,7 @@ def render_kpi_card(
         label=label,
         value=value,
         delta=delta,
-        delta_color=delta_color,
+        delta_color=delta_color,  # type: ignore[arg-type]
         help=help_text,
     )
 

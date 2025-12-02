@@ -73,7 +73,7 @@ def _create_repo_data(repo_row: pd.Series) -> RepoData:
         full_name=str(repo_row["full_name"]),
         cluster=str(repo_row["cluster"]),
         language=repo_row.get("language"),
-        stars=int(repo_row.get("stars", 0)),
+        stars=int(repo_row.get("stars", 0) or 0),  # type: ignore[arg-type]
         _commits=storage.get_commits_df(repo_id),
         _prs=storage.get_prs_df(repo_id),
         _issues=storage.get_issues_df(repo_id),
@@ -136,7 +136,7 @@ def load_cohort_data(
         repos_df = repos_df[repos_df["cluster"] == cluster_filter]
 
     result = {}
-    for _, row in repos_df.iterrows():
+    for _, row in repos_df.iterrows():  # type: ignore[union-attr]
         repo_data = _create_repo_data(row)
         result[repo_data.repo_id] = repo_data
 
@@ -155,14 +155,18 @@ def get_available_repos(status_filter: str = "completed") -> pd.DataFrame:
     repos_df = storage.get_all_repos_df()
     if status_filter:
         repos_df = repos_df[repos_df["collection_status"] == status_filter]
-    return repos_df[["id", "full_name", "cluster", "stars", "language"]].copy()
+    result: pd.DataFrame = repos_df[
+        ["id", "full_name", "cluster", "stars", "language"]
+    ].copy()  # type: ignore[assignment]
+    return result
 
 
 def get_available_clusters() -> list[str]:
     """Get unique cluster names from completed repos."""
     repos_df = storage.get_all_repos_df()
     completed = repos_df[repos_df["collection_status"] == "completed"]
-    return sorted(completed["cluster"].unique().tolist())
+    cluster_col: pd.Series = completed["cluster"]  # type: ignore[assignment]
+    return sorted(cluster_col.unique().tolist())
 
 
 def get_all_clusters() -> list[str]:
@@ -190,11 +194,11 @@ def filter_by_date_range(
     if df.empty or month_col not in df.columns:
         return df
 
-    result = df.copy()
+    result: pd.DataFrame = df.copy()
     if start_month:
-        result = result[result[month_col] >= start_month]
+        result = result[result[month_col] >= start_month]  # type: ignore[assignment]
     if end_month:
-        result = result[result[month_col] <= end_month]
+        result = result[result[month_col] <= end_month]  # type: ignore[assignment]
     return result
 
 

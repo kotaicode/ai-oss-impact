@@ -69,7 +69,7 @@ def render() -> None:
 
                 heatmap_data = []
                 for _, row in effect_matrix.iterrows():
-                    repo_short = row["repo_name"].split("/")[-1]
+                    repo_short = str(row["repo_name"]).split("/")[-1]
                     for metric in metrics:
                         val = row.get(metric)
                         if val is not None:
@@ -103,7 +103,7 @@ def render() -> None:
             top_5 = findings.head(5)
             for _, row in top_5.iterrows():
                 repo_short = (
-                    row["repo_name"].split("/")[-1]
+                    str(row["repo_name"]).split("/")[-1]
                     if "repo_name" in row
                     else str(row.get("repo_id", ""))
                 )

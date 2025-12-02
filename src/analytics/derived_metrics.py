@@ -169,7 +169,8 @@ def add_derived_columns(
 
         result = result.merge(issue_derived, on="month", how="outer")
 
-    return result.sort_values("month")
+    sorted_result: pd.DataFrame = result.sort_values("month")  # type: ignore[assignment]
+    return sorted_result
 
 
 def calculate_rolling_average(
@@ -190,7 +191,10 @@ def calculate_rolling_average(
     if df.empty or value_col not in df.columns:
         return pd.Series(dtype=float)
 
-    return df[value_col].rolling(window=window, min_periods=1).mean().round(2)
+    result: pd.Series = (
+        df[value_col].rolling(window=window, min_periods=1).mean().round(2)
+    )  # type: ignore[assignment]
+    return result
 
 
 def calculate_yoy_change(
@@ -227,4 +231,7 @@ def calculate_yoy_change(
         ((result["yoy_change"] / result["prev_value"]) * 100).fillna(0).round(1)
     )
 
-    return result[["month", value_col, "prev_value", "yoy_change", "yoy_pct"]]
+    final_result: pd.DataFrame = result[
+        ["month", value_col, "prev_value", "yoy_change", "yoy_pct"]
+    ]  # type: ignore[assignment]
+    return final_result

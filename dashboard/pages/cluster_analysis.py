@@ -1,5 +1,6 @@
 """Cluster Analysis page - Within and across cluster comparisons."""
 
+import pandas as pd
 import streamlit as st
 
 from dashboard.components.charts import (
@@ -169,8 +170,9 @@ def render_across_clusters(
         # Bar chart of % change
         change_df = cluster_agg[cluster_agg["pct_change"].notna()].copy()
         if not change_df.empty:
-            change_df["pct_change_abs"] = change_df["pct_change"].abs()
-            change_df = change_df.sort_values("pct_change", ascending=False)
+            pct_series: pd.Series = change_df["pct_change"]  # type: ignore[assignment]
+            change_df["pct_change_abs"] = pct_series.abs()
+            change_df = change_df.sort_values("pct_change", ascending=False)  # type: ignore[call-overload]
 
             fig = create_bar_chart(
                 change_df,

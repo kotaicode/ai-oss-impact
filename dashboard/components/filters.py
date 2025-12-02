@@ -1,5 +1,7 @@
 """Sidebar filter components for the dashboard."""
 
+from typing import Literal, overload
+
 import streamlit as st
 
 from src.analytics import get_available_clusters, get_available_repos
@@ -41,6 +43,22 @@ def date_range_selector(
         )
 
     return start_month, end_month
+
+
+@overload
+def breakpoint_selector(
+    allow_multiple: Literal[False] = ...,
+    allow_custom: bool = ...,
+    key: str = ...,
+) -> str: ...
+
+
+@overload
+def breakpoint_selector(
+    allow_multiple: Literal[True],
+    allow_custom: bool = ...,
+    key: str = ...,
+) -> list[str]: ...
 
 
 def breakpoint_selector(

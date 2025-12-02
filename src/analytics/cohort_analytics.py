@@ -4,6 +4,7 @@ import pandas as pd
 
 from src import metrics
 from src.config import PRIMARY_BREAKPOINT
+from src.result_models import PrePostMeans
 
 from .data_service import RepoData
 from .repo_analytics import analyze_repo, get_repo_summary
@@ -163,7 +164,7 @@ def get_significant_findings(
 
     # Add repo names
     if not findings.empty:
-        findings["repo_name"] = findings["repo_id"].map(repo_names)
+        findings["repo_name"] = findings["repo_id"].map(repo_names)  # type: ignore[arg-type]
 
     return findings
 
@@ -188,7 +189,7 @@ def aggregate_metric_by_cluster(
     from .repo_analytics import get_pre_post_delta
 
     # Collect pre/post deltas by cluster
-    cluster_data: dict[str, list[dict]] = {}
+    cluster_data: dict[str, list[PrePostMeans]] = {}
     for repo_data in cohort_data.values():
         cluster = repo_data.cluster
         delta = get_pre_post_delta(repo_data, metric, breakpoint)

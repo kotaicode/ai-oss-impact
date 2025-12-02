@@ -382,7 +382,7 @@ def get_commits_df(repo_id: int) -> pd.DataFrame:
         return pd.read_sql_query(
             "SELECT * FROM commits_monthly WHERE repo_id = ? ORDER BY month",
             conn,
-            params=(repo_id,),
+            params=[repo_id],
         )
 
 
@@ -392,7 +392,7 @@ def get_prs_df(repo_id: int) -> pd.DataFrame:
         return pd.read_sql_query(
             "SELECT * FROM prs_monthly WHERE repo_id = ? ORDER BY month",
             conn,
-            params=(repo_id,),
+            params=[repo_id],
         )
 
 
@@ -501,7 +501,7 @@ def get_issues_df(repo_id: int) -> pd.DataFrame:
         return pd.read_sql_query(
             "SELECT * FROM issues_monthly WHERE repo_id = ? ORDER BY month",
             conn,
-            params=(repo_id,),
+            params=[repo_id],
         )
 
 
@@ -511,7 +511,7 @@ def get_releases_df(repo_id: int) -> pd.DataFrame:
         return pd.read_sql_query(
             "SELECT * FROM releases WHERE repo_id = ? ORDER BY published_at",
             conn,
-            params=(repo_id,),
+            params=[repo_id],
         )
 
 
@@ -521,7 +521,7 @@ def get_contributors_df(repo_id: int) -> pd.DataFrame:
         return pd.read_sql_query(
             "SELECT * FROM contributors WHERE repo_id = ? ORDER BY first_contribution_date",
             conn,
-            params=(repo_id,),
+            params=[repo_id],
         )
 
 

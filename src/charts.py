@@ -303,8 +303,8 @@ def create_single_repo_dashboard(
                 x=PRIMARY_BREAKPOINT,
                 line_dash="dash",
                 line_color=BREAKPOINT_COLOR,
-                row=row,
-                col=col,
+                row=row,  # type: ignore[arg-type]
+                col=col,  # type: ignore[arg-type]
             )
 
     return fig
@@ -572,11 +572,12 @@ def create_trend_comparison_chart(
 
     # Pre-period regression line
     if len(pre_df) >= 2:
-        pre_x = pre_df["month_idx"].values
-        pre_y = pre_df[value_col].dropna().values
+        pre_x = pre_df["month_idx"].values  # type: ignore[union-attr]
+        pre_y_series: pd.Series = pre_df[value_col]  # type: ignore[assignment]
+        pre_y = pre_y_series.dropna().values
         if len(pre_y) >= 2:
             slope, intercept, _, _, _ = stats.linregress(pre_x[: len(pre_y)], pre_y)
-            pre_fit = slope * pre_x + intercept
+            pre_fit = float(slope) * pre_x + float(intercept)  # type: ignore[operator, arg-type]
             fig.add_trace(
                 go.Scatter(
                     x=pre_df["month"],
@@ -589,11 +590,12 @@ def create_trend_comparison_chart(
 
     # Post-period regression line
     if len(post_df) >= 2:
-        post_x = post_df["month_idx"].values
-        post_y = post_df[value_col].dropna().values
+        post_x = post_df["month_idx"].values  # type: ignore[union-attr]
+        post_y_series: pd.Series = post_df[value_col]  # type: ignore[assignment]
+        post_y = post_y_series.dropna().values
         if len(post_y) >= 2:
             slope, intercept, _, _, _ = stats.linregress(post_x[: len(post_y)], post_y)
-            post_fit = slope * post_x + intercept
+            post_fit = float(slope) * post_x + float(intercept)  # type: ignore[operator, arg-type]
             fig.add_trace(
                 go.Scatter(
                     x=post_df["month"],
@@ -639,7 +641,7 @@ def create_effect_size_heatmap(
     y_labels = []
 
     for _, row in results_df.iterrows():
-        repo_id = row["repo_id"]
+        repo_id = int(row["repo_id"])  # type: ignore[arg-type]
         label = (
             repo_names.get(repo_id, f"Repo {repo_id}")
             if repo_names
@@ -650,7 +652,7 @@ def create_effect_size_heatmap(
         row_values = []
         for col in effect_cols:
             val = row.get(col)
-            row_values.append(val if pd.notna(val) else 0)
+            row_values.append(val if pd.notna(val) else 0)  # type: ignore[arg-type]
         z_values.append(row_values)
 
     fig = go.Figure(

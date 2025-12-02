@@ -174,7 +174,7 @@ def main() -> int:
             print(f"\n⚠️  Warning: Low rate limit ({remaining}). Consider waiting.")
 
     start_time = datetime.now()
-    all_results = {"git": None, "api": None}
+    all_results: dict[str, dict | None] = {"git": None, "api": None}
 
     # Run git sweep
     if args.sweep in ("git", "all"):

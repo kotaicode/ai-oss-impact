@@ -124,7 +124,7 @@ def render_rankings(adoption_df: pd.DataFrame) -> None:
             "ai_rate_change",
             "total_ai_mentions",
         ]
-    ].sort_values("ai_rate_change", ascending=False)
+    ].sort_values("ai_rate_change", ascending=False)  # type: ignore[call-overload]
     display_df.columns = [
         "Repository",
         "Cluster",

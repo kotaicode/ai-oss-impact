@@ -36,8 +36,8 @@ def calculate_pre_post_means(
     pre = df[df["month"] < breakpoint][value_col]
     post = df[df["month"] >= breakpoint][value_col]
 
-    pre_mean = pre.mean() if len(pre) > 0 else None
-    post_mean = post.mean() if len(post) > 0 else None
+    pre_mean: float | None = pre.mean() if len(pre) > 0 else None  # type: ignore[assignment]
+    post_mean: float | None = post.mean() if len(post) > 0 else None  # type: ignore[assignment]
 
     if pre_mean is not None and post_mean is not None:
         delta = post_mean - pre_mean
@@ -90,10 +90,10 @@ def calculate_first_timer_success_rate(prs_df: pd.DataFrame) -> pd.DataFrame:
             / result["first_time_contributor_prs"]
             * 100
         )
-        .fillna(0)
+        .fillna(0)  # type: ignore[union-attr]
         .round(1)
     )
-    return result
+    return result  # type: ignore[return-value]
 
 
 def calculate_ai_mention_rate(
@@ -129,9 +129,10 @@ def calculate_ai_mention_rate(
         (merged["ai_mentions"] / merged["total_activity"] * 100).fillna(0).round(2)
     )
 
-    return merged[
+    result: pd.DataFrame = merged[
         ["month", "total_activity", "ai_mentions", "ai_mention_rate"]
-    ].sort_values("month")
+    ].sort_values("month")  # type: ignore[assignment]
+    return result
 
 
 def calculate_contributor_growth(contributors_df: pd.DataFrame) -> pd.DataFrame:
@@ -145,7 +146,7 @@ def calculate_contributor_growth(contributors_df: pd.DataFrame) -> pd.DataFrame:
     """
     if contributors_df.empty:
         return pd.DataFrame(
-            columns=[
+            columns=[  # type: ignore[arg-type]
                 "month",
                 "new_contributors",
                 "cumulative_contributors",
@@ -187,7 +188,7 @@ def calculate_release_frequency(releases_df: pd.DataFrame) -> pd.DataFrame:
         DataFrame with month, release_count, days_since_last
     """
     if releases_df.empty:
-        return pd.DataFrame(columns=["month", "release_count", "days_since_last"])
+        return pd.DataFrame(columns=["month", "release_count", "days_since_last"])  # type: ignore[arg-type]
 
     df = releases_df.copy()
     df["published_at"] = pd.to_datetime(df["published_at"])
@@ -374,8 +375,10 @@ def ttest_pre_post(
     if "month" not in df.columns or value_col not in df.columns:
         raise ValueError(f"DataFrame must have 'month' and '{value_col}' columns")
 
-    pre = df[df["month"] < breakpoint][value_col].dropna().values
-    post = df[df["month"] >= breakpoint][value_col].dropna().values
+    pre_series: pd.Series = df[df["month"] < breakpoint][value_col]  # type: ignore[assignment]
+    post_series: pd.Series = df[df["month"] >= breakpoint][value_col]  # type: ignore[assignment]
+    pre = pre_series.dropna().values
+    post = post_series.dropna().values
 
     if len(pre) < 2 or len(post) < 2:
         return StatisticalTest(
@@ -390,15 +393,15 @@ def ttest_pre_post(
         )
 
     t_stat, p_value = stats.ttest_ind(pre, post)
-    cohens_d = calculate_cohens_d(pre, post)
+    cohens_d = calculate_cohens_d(pre, post)  # type: ignore[arg-type]
 
     return StatisticalTest(
         test="t-test",
-        t_stat=round(float(t_stat), 4),
-        p_value=round(float(p_value), 4),
+        t_stat=round(float(t_stat), 4),  # type: ignore[arg-type]
+        p_value=round(float(p_value), 4),  # type: ignore[arg-type]
         effect_size=round(float(cohens_d), 4) if not np.isnan(cohens_d) else None,
         effect_interpretation=interpret_cohens_d(cohens_d),
-        is_significant=p_value < alpha,
+        is_significant=p_value < alpha,  # type: ignore[operator]
         pre_n=len(pre),
         post_n=len(post),
     )
@@ -426,8 +429,10 @@ def mannwhitney_pre_post(
     if "month" not in df.columns or value_col not in df.columns:
         raise ValueError(f"DataFrame must have 'month' and '{value_col}' columns")
 
-    pre = df[df["month"] < breakpoint][value_col].dropna().values
-    post = df[df["month"] >= breakpoint][value_col].dropna().values
+    pre_series: pd.Series = df[df["month"] < breakpoint][value_col]  # type: ignore[assignment]
+    post_series: pd.Series = df[df["month"] >= breakpoint][value_col]  # type: ignore[assignment]
+    pre = pre_series.dropna().values
+    post = post_series.dropna().values
 
     if len(pre) < 2 or len(post) < 2:
         return StatisticalTest(
@@ -448,7 +453,7 @@ def mannwhitney_pre_post(
         u_stat=round(float(u_stat), 2),
         p_value=round(float(p_value), 4),
         effect_size=round(float(effect_size), 4),
-        is_significant=p_value < alpha,
+        is_significant=p_value < alpha,  # type: ignore[operator]
         pre_n=len(pre),
         post_n=len(post),
     )
@@ -473,11 +478,13 @@ def auto_test_pre_post(
     Returns:
         StatisticalTest with test results and normality info
     """
-    pre = df[df["month"] < breakpoint][value_col].dropna().values
-    post = df[df["month"] >= breakpoint][value_col].dropna().values
+    pre_series: pd.Series = df[df["month"] < breakpoint][value_col]  # type: ignore[assignment]
+    post_series: pd.Series = df[df["month"] >= breakpoint][value_col]  # type: ignore[assignment]
+    pre = pre_series.dropna().values
+    post = post_series.dropna().values
 
-    pre_normal = test_normality(pre, alpha)
-    post_normal = test_normality(post, alpha)
+    pre_normal = test_normality(pre, alpha)  # type: ignore[arg-type]
+    post_normal = test_normality(post, alpha)  # type: ignore[arg-type]
 
     both_normal = pre_normal.is_normal and post_normal.is_normal
 
@@ -518,18 +525,19 @@ def calculate_slope_change(
     # Convert months to numeric index
     df["month_idx"] = range(len(df))
 
-    pre_df = df[df["month"] < breakpoint]
-    post_df = df[df["month"] >= breakpoint]
+    pre_df: pd.DataFrame = df[df["month"] < breakpoint]  # type: ignore[assignment]
+    post_df: pd.DataFrame = df[df["month"] >= breakpoint]  # type: ignore[assignment]
 
     def calc_slope(subset_df: pd.DataFrame) -> float | None:
         if len(subset_df) < 2:
             return None
         x = subset_df["month_idx"].values
-        y = subset_df[value_col].dropna().values
+        y_series: pd.Series = subset_df[value_col]  # type: ignore[assignment]
+        y = y_series.dropna().values
         if len(y) < 2:
             return None
         slope, _, _, _, _ = stats.linregress(x[: len(y)], y)
-        return slope
+        return float(slope)  # type: ignore[arg-type]
 
     pre_slope = calc_slope(pre_df)
     post_slope = calc_slope(post_df)
@@ -757,13 +765,14 @@ def calculate_correlation_matrix(
         issue_cols = ["opened_count", "closed_count", "avg_time_to_close_days"]
         for col in issue_cols:
             if col in issues_df.columns:
-                temp = issues_df[["month", col]].copy()
-                temp = temp.rename(columns={col: f"issues_{col}"})
+                temp: pd.DataFrame = issues_df[["month", col]].copy()  # type: ignore[assignment]
+                temp = temp.rename(columns={col: f"issues_{col}"})  # type: ignore[arg-type]
                 merged = merged.merge(temp, on="month", how="left")
 
     # Calculate correlation matrix (exclude month column)
     numeric_cols = merged.select_dtypes(include=[np.number]).columns
-    return merged[numeric_cols].corr()
+    corr_result: pd.DataFrame = merged[numeric_cols].corr()  # type: ignore[assignment]
+    return corr_result
 
 
 def calculate_ai_correlation_summary(
@@ -786,13 +795,13 @@ def calculate_ai_correlation_summary(
     if "ai_mention_rate" not in corr_matrix.columns:
         return {}
 
-    ai_corrs = corr_matrix["ai_mention_rate"].drop(
+    ai_corrs: pd.Series = corr_matrix["ai_mention_rate"].drop(  # type: ignore[assignment]
         ["ai_mention_rate", "ai_mentions"], errors="ignore"
     )
 
-    results = {}
+    results: dict = {}
     for metric, corr in ai_corrs.items():
-        if pd.notna(corr):
+        if pd.notna(corr):  # type: ignore[arg-type]
             # Interpret correlation strength
             abs_corr = abs(corr)
             if abs_corr < 0.1:
@@ -835,7 +844,8 @@ def detect_seasonality(
     if value_col not in df.columns or len(df) < period * 2:
         return SeasonalityResult(has_seasonality=None, seasonal_strength=None)
 
-    values = df[value_col].dropna().values
+    val_series: pd.Series = df[value_col]  # type: ignore[assignment]
+    values = val_series.dropna().values
 
     if len(values) < period * 2:
         return SeasonalityResult(has_seasonality=None, seasonal_strength=None)
@@ -843,8 +853,8 @@ def detect_seasonality(
     # Calculate autocorrelation at the seasonal lag
     if len(values) > period:
         # Simple autocorrelation calculation
-        mean = np.mean(values)
-        var = np.var(values)
+        mean = np.mean(values)  # type: ignore[arg-type]
+        var = np.var(values)  # type: ignore[arg-type]
         if var == 0:
             return SeasonalityResult(has_seasonality=False, seasonal_strength=0.0)
 
@@ -856,7 +866,7 @@ def detect_seasonality(
         # Calculate monthly averages to check for patterns
         df_copy = df.copy()
         df_copy["month_num"] = df_copy["month"].str[-2:].astype(int)
-        monthly_avg = df_copy.groupby("month_num")[value_col].mean()
+        monthly_avg: pd.Series = df_copy.groupby("month_num")[value_col].mean()  # type: ignore[assignment]
         monthly_std = monthly_avg.std()
         overall_std = df[value_col].std()
 
@@ -864,11 +874,11 @@ def detect_seasonality(
         seasonal_strength = monthly_std / overall_std if overall_std > 0 else 0
 
         return SeasonalityResult(
-            has_seasonality=autocorr > 0.3,
+            has_seasonality=bool(autocorr > 0.3),
             seasonal_strength=round(float(seasonal_strength), 4),
             autocorrelation=round(float(autocorr), 4),
-            peak_month=int(monthly_avg.idxmax()),
-            trough_month=int(monthly_avg.idxmin()),
+            peak_month=int(monthly_avg.idxmax()),  # type: ignore[arg-type]
+            trough_month=int(monthly_avg.idxmin()),  # type: ignore[arg-type]
         )
 
     return SeasonalityResult(has_seasonality=None, seasonal_strength=None)

@@ -177,7 +177,7 @@ def check_date_range_coverage() -> tuple[bool, dict]:
         if repo.get("collection_status") != "completed":
             continue
 
-        status = storage.get_collection_status(repo["id"])
+        status = storage.get_collection_status(int(repo["id"]))  # type: ignore[arg-type]
         commits_info = status["commits_monthly"]
 
         if commits_info["min_month"]:
@@ -216,7 +216,7 @@ def check_outliers(verbose: bool = False) -> list[dict]:
         if repo.get("collection_status") != "completed":
             continue
 
-        status = storage.get_collection_status(repo["id"])
+        status = storage.get_collection_status(int(repo["id"]))  # type: ignore[arg-type]
 
         # Check for suspiciously low counts
         commits_count = status["commits_monthly"]["count"]
@@ -359,7 +359,7 @@ def main() -> int:
         for _, repo in repos_df.iterrows():
             if repo.get("collection_status") != "completed":
                 continue
-            gaps = check_monthly_gaps(repo["id"], repo["full_name"])
+            gaps = check_monthly_gaps(int(repo["id"]), str(repo["full_name"]))  # type: ignore[arg-type]
             if gaps:
                 print(f"  ⚠️  {repo['full_name']}: {len(gaps)} gaps")
                 if args.verbose:

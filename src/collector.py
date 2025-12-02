@@ -289,7 +289,7 @@ def fetch_commits_monthly(
             if stats:
                 data["lines_added"] += stats.additions
                 data["lines_deleted"] += stats.deletions
-            data["files_changed"].append(len(commit.files) if commit.files else 0)
+            data["files_changed"].append(len(commit.files) if commit.files else 0)  # type: ignore[arg-type]
         except Exception as e:
             logger.debug(f"Could not get stats for commit: {e}")
 

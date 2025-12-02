@@ -102,7 +102,7 @@ def render_effect_sizes(
         if metrics:
             heatmap_data = []
             for _, row in effect_matrix.iterrows():
-                repo_short = row["repo_name"].split("/")[-1]
+                repo_short = str(row["repo_name"]).split("/")[-1]
                 for m in metrics:
                     val = row.get(m)
                     if val is not None:
@@ -139,7 +139,8 @@ def render_effect_sizes(
         ]
 
         # Add significance indicator
-        ranking_display["Significant"] = ranking_display["p-value"].apply(
+        p_col: pd.Series = ranking_display["p-value"]  # type: ignore[assignment]
+        ranking_display["Significant"] = p_col.apply(
             lambda x: "✅" if x < 0.05 else "❌"
         )
 
@@ -172,7 +173,7 @@ def render_significant_findings(
         st.metric("Negative Effects", negative)
 
     # Bar chart of findings by metric
-    metric_counts = findings.groupby("metric").size().reset_index(name="count")
+    metric_counts = findings.groupby("metric").size().reset_index(name="count")  # type: ignore[call-overload]
     fig = create_bar_chart(
         metric_counts.sort_values("count", ascending=False),
         x_col="metric",
@@ -233,13 +234,12 @@ def render_distributions(
         st.metric("Range", f"[{effect_values.min():.2f}, {effect_values.max():.2f}]")
 
     # Scatter plot of effect sizes
-    scatter_data = effect_matrix[["repo_name", metric]].dropna().copy()
-    scatter_data["repo_short"] = scatter_data["repo_name"].apply(
-        lambda x: x.split("/")[-1]
-    )
+    scatter_data: pd.DataFrame = effect_matrix[["repo_name", metric]].dropna().copy()  # type: ignore[assignment]
+    repo_col: pd.Series = scatter_data["repo_name"]  # type: ignore[assignment]
+    scatter_data["repo_short"] = repo_col.apply(lambda x: x.split("/")[-1])
 
     fig = create_scatter_chart(
-        scatter_data,
+        scatter_data,  # type: ignore[arg-type]
         x_col="repo_short",
         y_col=metric,
         title=f"Effect Size Distribution - {metric.replace('_', ' ').title()}",

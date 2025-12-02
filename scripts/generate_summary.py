@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -67,7 +68,7 @@ def generate_findings_summary(output_path: Path | None = None) -> dict:
                     "mean_effect": float(values.mean()),
                     "median_effect": float(values.median()),
                     "large_effects": int((values.abs() >= 0.8).sum()),
-                    "interpretation": metrics.interpret_cohens_d(values.mean()),
+                    "interpretation": metrics.interpret_cohens_d(float(values.mean())),
                 }
             )
 
@@ -136,12 +137,15 @@ def generate_findings_summary(output_path: Path | None = None) -> dict:
 
     # Top findings
     if not significant.empty:
-        significant["repo"] = significant["repo_id"].map(repo_names)
+        significant["repo"] = significant["repo_id"].map(repo_names)  # type: ignore[arg-type]
         significant["abs_effect"] = significant["effect_size"].abs()
         top_5 = significant.nlargest(5, "abs_effect")
 
         for _, row in top_5.iterrows():
-            repo_short = row["repo"].split("/")[1] if row["repo"] else "unknown"
+            repo_val = row["repo"]
+            repo_short = (
+                str(repo_val).split("/")[1] if pd.notna(repo_val) else "unknown"
+            )  # type: ignore[arg-type]
             summary["statistical_analysis"]["top_findings"].append(
                 {
                     "repo": repo_short,
@@ -149,7 +153,9 @@ def generate_findings_summary(output_path: Path | None = None) -> dict:
                     "effect_size": float(row["effect_size"]),
                     "p_value": float(row["p_value"]),
                     "pct_change": float(row["pct_change"]),
-                    "interpretation": metrics.interpret_cohens_d(row["effect_size"]),
+                    "interpretation": metrics.interpret_cohens_d(
+                        float(row["effect_size"])
+                    ),
                 }
             )
 

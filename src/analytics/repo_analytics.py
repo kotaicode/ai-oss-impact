@@ -56,9 +56,9 @@ def get_repo_summary(
     total_releases = len(releases) if not releases.empty else 0
 
     # Get date range
-    date_range = None
+    date_range: tuple[str, str] | None = None
     if not commits.empty:
-        date_range = (commits["month"].min(), commits["month"].max())
+        date_range = (str(commits["month"].min()), str(commits["month"].max()))
 
     # Pre/post comparison
     pre_post = {}
@@ -146,15 +146,16 @@ def get_metric_time_series(
     }
 
     if metric not in metric_map:
-        return pd.DataFrame(columns=["month", "value"])
+        return pd.DataFrame(columns=["month", "value"])  # type: ignore[arg-type]
 
     df, col = metric_map[metric]
     if df.empty or col not in df.columns:
-        return pd.DataFrame(columns=["month", "value"])
+        return pd.DataFrame(columns=["month", "value"])  # type: ignore[arg-type]
 
-    result = df[["month", col]].copy()
-    result.columns = ["month", "value"]
-    return result.sort_values("month")
+    result: pd.DataFrame = df[["month", col]].copy()  # type: ignore[assignment]
+    result.columns = ["month", "value"]  # type: ignore[assignment]
+    sorted_result: pd.DataFrame = result.sort_values("month")  # type: ignore[assignment]
+    return sorted_result
 
 
 def get_pre_post_delta(
@@ -190,7 +191,7 @@ def get_ai_mention_rate(repo_data: RepoData) -> pd.DataFrame:
     """
     if repo_data.commits.empty or repo_data.prs.empty:
         return pd.DataFrame(
-            columns=["month", "total_activity", "ai_mentions", "ai_mention_rate"]
+            columns=["month", "total_activity", "ai_mentions", "ai_mention_rate"]  # type: ignore[arg-type]
         )
 
     return metrics.calculate_ai_mention_rate(repo_data.commits, repo_data.prs)
