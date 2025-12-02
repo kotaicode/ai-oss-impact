@@ -69,8 +69,8 @@ def render() -> None:
     st.subheader("Pre/Post AI Era Comparison")
     delta = get_pre_post_delta(repo_data, metric, breakpoint)
     render_pre_post_comparison(
-        pre_value=delta["pre_mean"],
-        post_value=delta["post_mean"],
+        pre_value=delta.pre_mean,
+        post_value=delta.post_mean,
         metric_name=metric.replace("_", " ").title(),
     )
 
@@ -100,10 +100,10 @@ def render() -> None:
         with col1:
             st.metric(
                 "Test Used",
-                metric_analysis.get("test", "N/A"),
+                metric_analysis.test or "N/A",
             )
         with col2:
-            p_val = metric_analysis.get("p_value")
+            p_val = metric_analysis.p_value
             significant = "✅ Yes" if p_val and p_val < 0.05 else "❌ No"
             st.metric(
                 "Significant (α=0.05)",
@@ -111,7 +111,7 @@ def render() -> None:
                 delta=f"p={p_val:.4f}" if p_val else None,
             )
         with col3:
-            effect = metric_analysis.get("effect_size")
+            effect = metric_analysis.effect_size
             st.metric(
                 "Effect Size",
                 f"{effect:.3f}" if effect else "N/A",

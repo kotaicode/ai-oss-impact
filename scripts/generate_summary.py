@@ -95,7 +95,7 @@ def generate_findings_summary(output_path: Path | None = None) -> dict:
         result = metrics.detect_seasonality(
             all_commits[repo_id], "commit_count", period=12
         )
-        if result["has_seasonality"]:
+        if result.has_seasonality:
             seasonal_count += 1
 
     # Build summary

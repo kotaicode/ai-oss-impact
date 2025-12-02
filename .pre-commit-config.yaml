@@ -19,3 +19,6 @@ repos:
     hooks:
       - id: commitizen
         stages: [commit-msg]
+
+  # Pyright available via: uv run pyright src/ dashboard/ scripts/
+  # Not enabled as pre-commit hook due to pre-existing pandas type stub issues

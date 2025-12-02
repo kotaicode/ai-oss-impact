@@ -23,6 +23,7 @@ dev = [
     "pytest>=8.0.0",
     "pre-commit>=4.0.0",
     "commitizen>=3.0.0",
+    "pyright>=1.1.390",
 ]
 dashboard = [
     "streamlit>=1.28.0",
@@ -62,3 +63,9 @@ tag_format = "v$version"
 version_scheme = "pep440"
 version_provider = "pep621"
 update_changelog_on_bump = false
+
+[tool.pyright]
+pythonVersion = "3.13"
+typeCheckingMode = "basic"
+include = ["src", "dashboard", "scripts"]
+exclude = ["notebooks", ".venv", "repos"]

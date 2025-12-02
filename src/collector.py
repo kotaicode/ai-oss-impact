@@ -32,7 +32,6 @@ import logging
 import re
 import time
 from collections import defaultdict
-from dataclasses import dataclass, field
 from datetime import datetime
 
 from github import Github, RateLimitExceededException
@@ -47,6 +46,7 @@ from .models import (
     Release,
     RepoInfo,
 )
+from .result_models import APIStats
 
 logging.basicConfig(
     level=logging.INFO,
@@ -60,51 +60,6 @@ AI_PATTERN = re.compile(
     "|".join(re.escape(kw) for kw in AI_KEYWORDS),
     re.IGNORECASE,
 )
-
-
-@dataclass
-class APIStats:
-    """Track API usage statistics for a collection run."""
-
-    start_remaining: int = 0
-    end_remaining: int = 0
-    commits_processed: int = 0
-    prs_processed: int = 0
-    issues_processed: int = 0
-    releases_processed: int = 0
-    start_time: datetime = field(default_factory=datetime.now)
-    end_time: datetime | None = None
-
-    @property
-    def calls_used(self) -> int:
-        """Estimated API calls used (based on rate limit delta)."""
-        return self.start_remaining - self.end_remaining
-
-    @property
-    def duration_seconds(self) -> float:
-        """Collection duration in seconds."""
-        end = self.end_time or datetime.now()
-        return (end - self.start_time).total_seconds()
-
-    @property
-    def calls_per_minute(self) -> float:
-        """API calls per minute."""
-        if self.duration_seconds == 0:
-            return 0
-        return self.calls_used / self.duration_seconds * 60
-
-    def summary(self) -> dict:
-        """Return summary dict for logging/reporting."""
-        return {
-            "api_calls_used": self.calls_used,
-            "duration_seconds": round(self.duration_seconds, 1),
-            "calls_per_minute": round(self.calls_per_minute, 1),
-            "commits_processed": self.commits_processed,
-            "prs_processed": self.prs_processed,
-            "issues_processed": self.issues_processed,
-            "releases_processed": self.releases_processed,
-            "rate_limit_remaining": self.end_remaining,
-        }
 
 
 def get_github_client() -> Github:

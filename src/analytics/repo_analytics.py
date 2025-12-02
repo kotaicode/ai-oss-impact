@@ -6,6 +6,7 @@ import pandas as pd
 
 from src import metrics
 from src.config import PRIMARY_BREAKPOINT
+from src.result_models import PrePostMeans, SeasonalityResult
 
 from .data_service import RepoData
 
@@ -121,8 +122,10 @@ def get_metric_time_series(
         DataFrame with month and value columns
     """
     # Map metric to source DataFrame and column
+    # Includes aliases for dashboard compatibility (e.g., "commits" -> "commit_count")
     metric_map = {
         # Commit metrics
+        "commits": (repo_data.commits, "commit_count"),  # alias
         "commit_count": (repo_data.commits, "commit_count"),
         "unique_authors": (repo_data.commits, "unique_authors"),
         "lines_added": (repo_data.commits, "lines_added"),
@@ -158,7 +161,7 @@ def get_pre_post_delta(
     repo_data: RepoData,
     metric: str,
     breakpoint: str = PRIMARY_BREAKPOINT,
-) -> dict:
+) -> PrePostMeans:
     """Get pre/post delta for a specific metric.
 
     Args:
@@ -167,16 +170,11 @@ def get_pre_post_delta(
         breakpoint: YYYY-MM format breakpoint
 
     Returns:
-        Dict with pre_mean, post_mean, delta, pct_change
+        PrePostMeans with pre_mean, post_mean, delta, pct_change
     """
     ts = get_metric_time_series(repo_data, metric)
     if ts.empty:
-        return {
-            "pre_mean": None,
-            "post_mean": None,
-            "delta": None,
-            "pct_change": None,
-        }
+        return PrePostMeans()
 
     return metrics.calculate_pre_post_means(ts, "value", breakpoint)
 
@@ -241,7 +239,7 @@ def get_correlation_with_ai(repo_data: RepoData) -> dict:
 def get_seasonality(
     repo_data: RepoData,
     metric: str = "commit_count",
-) -> dict:
+) -> SeasonalityResult:
     """Detect seasonality patterns in a metric.
 
     Args:
@@ -249,11 +247,11 @@ def get_seasonality(
         metric: Metric to analyze
 
     Returns:
-        Dict with has_seasonality, seasonal_strength, autocorrelation
+        SeasonalityResult with has_seasonality, seasonal_strength, autocorrelation
     """
     ts = get_metric_time_series(repo_data, metric)
     if ts.empty:
-        return {"has_seasonality": None, "seasonal_strength": None}
+        return SeasonalityResult()
 
     # Rename column for metrics function
     ts_renamed = ts.rename(columns={"value": metric})

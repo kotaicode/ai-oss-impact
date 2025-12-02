@@ -121,8 +121,8 @@ def get_effect_size_matrix(
         for metric_name, metric_data in analysis.items():
             if metric_name == "repo_id":
                 continue
-            if isinstance(metric_data, dict):
-                effect_size = metric_data.get("effect_size")
+            if hasattr(metric_data, "effect_size"):
+                effect_size = metric_data.effect_size
                 if effect_size is not None:
                     row[metric_name] = effect_size
 
@@ -200,8 +200,8 @@ def aggregate_metric_by_cluster(
     # Aggregate per cluster
     rows = []
     for cluster, deltas in cluster_data.items():
-        pre_values = [d["pre_mean"] for d in deltas if d["pre_mean"] is not None]
-        post_values = [d["post_mean"] for d in deltas if d["post_mean"] is not None]
+        pre_values = [d.pre_mean for d in deltas if d.pre_mean is not None]
+        post_values = [d.post_mean for d in deltas if d.post_mean is not None]
 
         if not pre_values or not post_values:
             continue

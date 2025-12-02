@@ -5,13 +5,21 @@ import pandas as pd
 from scipy import stats
 
 from .config import PRIMARY_BREAKPOINT
+from .result_models import (
+    MetricAnalysis,
+    NormalityTest,
+    PrePostMeans,
+    SeasonalityResult,
+    SlopeAnalysis,
+    StatisticalTest,
+)
 
 
 def calculate_pre_post_means(
     df: pd.DataFrame,
     value_col: str,
     breakpoint: str = PRIMARY_BREAKPOINT,
-) -> dict:
+) -> PrePostMeans:
     """Calculate pre/post breakpoint means for a metric.
 
     Args:
@@ -20,7 +28,7 @@ def calculate_pre_post_means(
         breakpoint: YYYY-MM format breakpoint (default: PRIMARY_BREAKPOINT)
 
     Returns:
-        Dict with pre_mean, post_mean, delta, pct_change
+        PrePostMeans with pre_mean, post_mean, delta, pct_change
     """
     if "month" not in df.columns or value_col not in df.columns:
         raise ValueError(f"DataFrame must have 'month' and '{value_col}' columns")
@@ -38,14 +46,14 @@ def calculate_pre_post_means(
         delta = None
         pct_change = None
 
-    return {
-        "pre_mean": round(pre_mean, 2) if pre_mean is not None else None,
-        "post_mean": round(post_mean, 2) if post_mean is not None else None,
-        "delta": round(delta, 2) if delta is not None else None,
-        "pct_change": round(pct_change, 1) if pct_change is not None else None,
-        "pre_months": len(pre),
-        "post_months": len(post),
-    }
+    return PrePostMeans(
+        pre_mean=round(pre_mean, 2) if pre_mean is not None else None,
+        post_mean=round(post_mean, 2) if post_mean is not None else None,
+        delta=round(delta, 2) if delta is not None else None,
+        pct_change=round(pct_change, 1) if pct_change is not None else None,
+        pre_months=len(pre),
+        post_months=len(post),
+    )
 
 
 def calculate_monthly_growth_rate(
@@ -317,7 +325,7 @@ def calculate_rank_biserial(u_stat: float, n1: int, n2: int) -> float:
     return 1 - (2 * u_stat) / (n1 * n2)
 
 
-def test_normality(data: np.ndarray, alpha: float = 0.05) -> dict:
+def test_normality(data: np.ndarray, alpha: float = 0.05) -> NormalityTest:
     """Test if data is normally distributed using Shapiro-Wilk test.
 
     Args:
@@ -325,25 +333,25 @@ def test_normality(data: np.ndarray, alpha: float = 0.05) -> dict:
         alpha: Significance level
 
     Returns:
-        Dict with statistic, p_value, is_normal
+        NormalityTest with statistic, p_value, is_normal
     """
     if len(data) < 3:
-        return {"statistic": np.nan, "p_value": np.nan, "is_normal": None}
+        return NormalityTest(statistic=None, p_value=None, is_normal=None)
 
     # Check for zero variance (all values identical)
     if np.std(data) == 0:
-        return {"statistic": np.nan, "p_value": np.nan, "is_normal": None}
+        return NormalityTest(statistic=None, p_value=None, is_normal=None)
 
     # Shapiro-Wilk is valid for n <= 5000
     if len(data) > 5000:
         data = np.random.choice(data, 5000, replace=False)
 
     stat, p_value = stats.shapiro(data)
-    return {
-        "statistic": round(stat, 4),
-        "p_value": round(p_value, 4),
-        "is_normal": p_value > alpha,
-    }
+    return NormalityTest(
+        statistic=round(float(stat), 4),
+        p_value=round(float(p_value), 4),
+        is_normal=p_value > alpha,
+    )
 
 
 def ttest_pre_post(
@@ -351,7 +359,7 @@ def ttest_pre_post(
     value_col: str,
     breakpoint: str = PRIMARY_BREAKPOINT,
     alpha: float = 0.05,
-) -> dict:
+) -> StatisticalTest:
     """Perform independent t-test comparing pre vs post breakpoint periods.
 
     Args:
@@ -361,7 +369,7 @@ def ttest_pre_post(
         alpha: Significance level
 
     Returns:
-        Dict with t_stat, p_value, effect_size, is_significant, interpretation
+        StatisticalTest with t_stat, p_value, effect_size, is_significant
     """
     if "month" not in df.columns or value_col not in df.columns:
         raise ValueError(f"DataFrame must have 'month' and '{value_col}' columns")
@@ -370,30 +378,30 @@ def ttest_pre_post(
     post = df[df["month"] >= breakpoint][value_col].dropna().values
 
     if len(pre) < 2 or len(post) < 2:
-        return {
-            "test": "t-test",
-            "t_stat": np.nan,
-            "p_value": np.nan,
-            "effect_size": np.nan,
-            "effect_interpretation": "N/A",
-            "is_significant": None,
-            "pre_n": len(pre),
-            "post_n": len(post),
-        }
+        return StatisticalTest(
+            test="t-test",
+            t_stat=None,
+            p_value=None,
+            effect_size=None,
+            effect_interpretation="N/A",
+            is_significant=None,
+            pre_n=len(pre),
+            post_n=len(post),
+        )
 
     t_stat, p_value = stats.ttest_ind(pre, post)
     cohens_d = calculate_cohens_d(pre, post)
 
-    return {
-        "test": "t-test",
-        "t_stat": round(t_stat, 4),
-        "p_value": round(p_value, 4),
-        "effect_size": round(cohens_d, 4) if not np.isnan(cohens_d) else np.nan,
-        "effect_interpretation": interpret_cohens_d(cohens_d),
-        "is_significant": p_value < alpha,
-        "pre_n": len(pre),
-        "post_n": len(post),
-    }
+    return StatisticalTest(
+        test="t-test",
+        t_stat=round(float(t_stat), 4),
+        p_value=round(float(p_value), 4),
+        effect_size=round(float(cohens_d), 4) if not np.isnan(cohens_d) else None,
+        effect_interpretation=interpret_cohens_d(cohens_d),
+        is_significant=p_value < alpha,
+        pre_n=len(pre),
+        post_n=len(post),
+    )
 
 
 def mannwhitney_pre_post(
@@ -401,7 +409,7 @@ def mannwhitney_pre_post(
     value_col: str,
     breakpoint: str = PRIMARY_BREAKPOINT,
     alpha: float = 0.05,
-) -> dict:
+) -> StatisticalTest:
     """Perform Mann-Whitney U test comparing pre vs post breakpoint periods.
 
     Non-parametric alternative to t-test for non-normal distributions.
@@ -413,7 +421,7 @@ def mannwhitney_pre_post(
         alpha: Significance level
 
     Returns:
-        Dict with u_stat, p_value, effect_size, is_significant
+        StatisticalTest with u_stat, p_value, effect_size, is_significant
     """
     if "month" not in df.columns or value_col not in df.columns:
         raise ValueError(f"DataFrame must have 'month' and '{value_col}' columns")
@@ -422,28 +430,28 @@ def mannwhitney_pre_post(
     post = df[df["month"] >= breakpoint][value_col].dropna().values
 
     if len(pre) < 2 or len(post) < 2:
-        return {
-            "test": "Mann-Whitney U",
-            "u_stat": np.nan,
-            "p_value": np.nan,
-            "effect_size": np.nan,
-            "is_significant": None,
-            "pre_n": len(pre),
-            "post_n": len(post),
-        }
+        return StatisticalTest(
+            test="Mann-Whitney U",
+            u_stat=None,
+            p_value=None,
+            effect_size=None,
+            is_significant=None,
+            pre_n=len(pre),
+            post_n=len(post),
+        )
 
     u_stat, p_value = stats.mannwhitneyu(pre, post, alternative="two-sided")
     effect_size = calculate_rank_biserial(u_stat, len(pre), len(post))
 
-    return {
-        "test": "Mann-Whitney U",
-        "u_stat": round(u_stat, 2),
-        "p_value": round(p_value, 4),
-        "effect_size": round(effect_size, 4),
-        "is_significant": p_value < alpha,
-        "pre_n": len(pre),
-        "post_n": len(post),
-    }
+    return StatisticalTest(
+        test="Mann-Whitney U",
+        u_stat=round(float(u_stat), 2),
+        p_value=round(float(p_value), 4),
+        effect_size=round(float(effect_size), 4),
+        is_significant=p_value < alpha,
+        pre_n=len(pre),
+        post_n=len(post),
+    )
 
 
 def auto_test_pre_post(
@@ -451,7 +459,7 @@ def auto_test_pre_post(
     value_col: str,
     breakpoint: str = PRIMARY_BREAKPOINT,
     alpha: float = 0.05,
-) -> dict:
+) -> StatisticalTest:
     """Automatically choose appropriate test based on normality.
 
     Uses t-test if both groups are normal, Mann-Whitney U otherwise.
@@ -463,7 +471,7 @@ def auto_test_pre_post(
         alpha: Significance level
 
     Returns:
-        Dict with test results and normality info
+        StatisticalTest with test results and normality info
     """
     pre = df[df["month"] < breakpoint][value_col].dropna().values
     post = df[df["month"] >= breakpoint][value_col].dropna().values
@@ -471,24 +479,27 @@ def auto_test_pre_post(
     pre_normal = test_normality(pre, alpha)
     post_normal = test_normality(post, alpha)
 
-    both_normal = pre_normal["is_normal"] and post_normal["is_normal"]
+    both_normal = pre_normal.is_normal and post_normal.is_normal
 
     if both_normal:
         result = ttest_pre_post(df, value_col, breakpoint, alpha)
     else:
         result = mannwhitney_pre_post(df, value_col, breakpoint, alpha)
 
-    result["pre_normal"] = pre_normal["is_normal"]
-    result["post_normal"] = post_normal["is_normal"]
-
-    return result
+    # Add normality info to the result using model_copy
+    return result.model_copy(
+        update={
+            "pre_normal": pre_normal.is_normal,
+            "post_normal": post_normal.is_normal,
+        }
+    )
 
 
 def calculate_slope_change(
     df: pd.DataFrame,
     value_col: str,
     breakpoint: str = PRIMARY_BREAKPOINT,
-) -> dict:
+) -> SlopeAnalysis:
     """Calculate and compare linear trend slopes before/after breakpoint.
 
     Args:
@@ -497,7 +508,7 @@ def calculate_slope_change(
         breakpoint: YYYY-MM format breakpoint
 
     Returns:
-        Dict with pre_slope, post_slope, slope_delta, slope_change_pct
+        SlopeAnalysis with pre_slope, post_slope, slope_delta, slope_change_pct
     """
     if "month" not in df.columns or value_col not in df.columns:
         raise ValueError(f"DataFrame must have 'month' and '{value_col}' columns")
@@ -532,21 +543,19 @@ def calculate_slope_change(
         slope_delta = None
         slope_change_pct = None
 
-    return {
-        "pre_slope": round(pre_slope, 4) if pre_slope is not None else None,
-        "post_slope": round(post_slope, 4) if post_slope is not None else None,
-        "slope_delta": round(slope_delta, 4) if slope_delta is not None else None,
-        "slope_change_pct": (
+    trend_direction = None
+    if slope_delta is not None:
+        trend_direction = "accelerating" if slope_delta > 0 else "decelerating"
+
+    return SlopeAnalysis(
+        pre_slope=round(pre_slope, 4) if pre_slope is not None else None,
+        post_slope=round(post_slope, 4) if post_slope is not None else None,
+        slope_delta=round(slope_delta, 4) if slope_delta is not None else None,
+        slope_change_pct=(
             round(slope_change_pct, 1) if slope_change_pct is not None else None
         ),
-        "trend_direction": (
-            "accelerating"
-            if slope_delta is not None and slope_delta > 0
-            else "decelerating"
-            if slope_delta is not None
-            else None
-        ),
-    }
+        trend_direction=trend_direction,
+    )
 
 
 def run_full_analysis(
@@ -555,7 +564,7 @@ def run_full_analysis(
     prs_df: pd.DataFrame,
     issues_df: pd.DataFrame | None = None,
     breakpoint: str = PRIMARY_BREAKPOINT,
-) -> dict:
+) -> dict[str, MetricAnalysis | int]:
     """Run complete statistical analysis for a single repository.
 
     Args:
@@ -566,9 +575,9 @@ def run_full_analysis(
         breakpoint: YYYY-MM format breakpoint
 
     Returns:
-        Dict with all metrics and statistical test results
+        Dict with repo_id and MetricAnalysis for each metric
     """
-    results = {"repo_id": repo_id}
+    results: dict[str, MetricAnalysis | int] = {"repo_id": repo_id}
 
     # Commit metrics
     metrics_to_test = [
@@ -613,19 +622,19 @@ def run_full_analysis(
         # Slope analysis
         slope = calculate_slope_change(df, col, breakpoint)
 
-        results[metric_name] = {
-            "pre_mean": means["pre_mean"],
-            "post_mean": means["post_mean"],
-            "delta": means["delta"],
-            "pct_change": means["pct_change"],
-            "test": test_result["test"],
-            "p_value": test_result["p_value"],
-            "effect_size": test_result["effect_size"],
-            "is_significant": test_result["is_significant"],
-            "pre_slope": slope["pre_slope"],
-            "post_slope": slope["post_slope"],
-            "trend_direction": slope["trend_direction"],
-        }
+        results[metric_name] = MetricAnalysis(
+            pre_mean=means.pre_mean,
+            post_mean=means.post_mean,
+            delta=means.delta,
+            pct_change=means.pct_change,
+            test=test_result.test,
+            p_value=test_result.p_value,
+            effect_size=test_result.effect_size,
+            is_significant=test_result.is_significant,
+            pre_slope=slope.pre_slope,
+            post_slope=slope.post_slope,
+            trend_direction=slope.trend_direction,
+        )
 
     return results
 
@@ -645,9 +654,16 @@ def aggregate_cohort_results(results_list: list[dict]) -> pd.DataFrame:
         for metric_name, metric_data in result.items():
             if metric_name == "repo_id":
                 continue
-            if isinstance(metric_data, dict):
-                for stat_name, stat_value in metric_data.items():
-                    row[f"{metric_name}_{stat_name}"] = stat_value
+            # Handle both Pydantic models and plain dicts
+            if hasattr(metric_data, "model_dump"):
+                # Pydantic model - convert to dict
+                data_dict = metric_data.model_dump()
+            elif isinstance(metric_data, dict):
+                data_dict = metric_data
+            else:
+                continue
+            for stat_name, stat_value in data_dict.items():
+                row[f"{metric_name}_{stat_name}"] = stat_value
         rows.append(row)
 
     return pd.DataFrame(rows)
@@ -805,7 +821,7 @@ def detect_seasonality(
     df: pd.DataFrame,
     value_col: str,
     period: int = 12,
-) -> dict:
+) -> SeasonalityResult:
     """Detect seasonality patterns in time series data.
 
     Args:
@@ -814,15 +830,15 @@ def detect_seasonality(
         period: Expected period (12 for annual)
 
     Returns:
-        Dict with seasonality metrics
+        SeasonalityResult with seasonality metrics
     """
     if value_col not in df.columns or len(df) < period * 2:
-        return {"has_seasonality": None, "seasonal_strength": None}
+        return SeasonalityResult(has_seasonality=None, seasonal_strength=None)
 
     values = df[value_col].dropna().values
 
     if len(values) < period * 2:
-        return {"has_seasonality": None, "seasonal_strength": None}
+        return SeasonalityResult(has_seasonality=None, seasonal_strength=None)
 
     # Calculate autocorrelation at the seasonal lag
     if len(values) > period:
@@ -830,7 +846,7 @@ def detect_seasonality(
         mean = np.mean(values)
         var = np.var(values)
         if var == 0:
-            return {"has_seasonality": False, "seasonal_strength": 0}
+            return SeasonalityResult(has_seasonality=False, seasonal_strength=0.0)
 
         n = len(values)
         autocorr = np.sum((values[:-period] - mean) * (values[period:] - mean)) / (
@@ -847,15 +863,15 @@ def detect_seasonality(
         # Seasonal strength: ratio of monthly variation to overall variation
         seasonal_strength = monthly_std / overall_std if overall_std > 0 else 0
 
-        return {
-            "has_seasonality": autocorr > 0.3,
-            "seasonal_strength": round(seasonal_strength, 4),
-            "autocorrelation": round(autocorr, 4),
-            "peak_month": int(monthly_avg.idxmax()),
-            "trough_month": int(monthly_avg.idxmin()),
-        }
+        return SeasonalityResult(
+            has_seasonality=autocorr > 0.3,
+            seasonal_strength=round(float(seasonal_strength), 4),
+            autocorrelation=round(float(autocorr), 4),
+            peak_month=int(monthly_avg.idxmax()),
+            trough_month=int(monthly_avg.idxmin()),
+        )
 
-    return {"has_seasonality": None, "seasonal_strength": None}
+    return SeasonalityResult(has_seasonality=None, seasonal_strength=None)
 
 
 def analyze_seasonality_cohort(
@@ -882,11 +898,11 @@ def analyze_seasonality_cohort(
                 "repo": repo_name.split("/")[-1]
                 if "/" in str(repo_name)
                 else repo_name,
-                "has_seasonality": seasonality.get("has_seasonality"),
-                "seasonal_strength": seasonality.get("seasonal_strength"),
-                "autocorrelation": seasonality.get("autocorrelation"),
-                "peak_month": seasonality.get("peak_month"),
-                "trough_month": seasonality.get("trough_month"),
+                "has_seasonality": seasonality.has_seasonality,
+                "seasonal_strength": seasonality.seasonal_strength,
+                "autocorrelation": seasonality.autocorrelation,
+                "peak_month": seasonality.peak_month,
+                "trough_month": seasonality.trough_month,
             }
         )
 

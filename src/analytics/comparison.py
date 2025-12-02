@@ -49,21 +49,19 @@ def compare_repos(
         delta_a = get_pre_post_delta(repo_a, metric, breakpoint)
         delta_b = get_pre_post_delta(repo_b, metric, breakpoint)
 
-        if delta_a["post_mean"] is None or delta_b["post_mean"] is None:
+        if delta_a.post_mean is None or delta_b.post_mean is None:
             continue
 
-        diff = delta_b["post_mean"] - delta_a["post_mean"]
-        pct_diff = (
-            (diff / delta_a["post_mean"] * 100) if delta_a["post_mean"] != 0 else None
-        )
+        diff = delta_b.post_mean - delta_a.post_mean
+        pct_diff = (diff / delta_a.post_mean * 100) if delta_a.post_mean != 0 else None
 
         result["metrics"][metric] = {
-            "a_pre": delta_a["pre_mean"],
-            "a_post": delta_a["post_mean"],
-            "a_pct_change": delta_a["pct_change"],
-            "b_pre": delta_b["pre_mean"],
-            "b_post": delta_b["post_mean"],
-            "b_pct_change": delta_b["pct_change"],
+            "a_pre": delta_a.pre_mean,
+            "a_post": delta_a.post_mean,
+            "a_pct_change": delta_a.pct_change,
+            "b_pre": delta_b.pre_mean,
+            "b_post": delta_b.post_mean,
+            "b_pct_change": delta_b.pct_change,
             "diff": round(diff, 2),
             "pct_diff": round(pct_diff, 1) if pct_diff is not None else None,
         }
@@ -102,10 +100,10 @@ def compare_clusters(
         pct_changes = []
         for repo in repos:
             delta = get_pre_post_delta(repo, metric, breakpoint)
-            if delta["post_mean"] is not None:
-                post_values.append(delta["post_mean"])
-            if delta["pct_change"] is not None:
-                pct_changes.append(delta["pct_change"])
+            if delta.post_mean is not None:
+                post_values.append(delta.post_mean)
+            if delta.pct_change is not None:
+                pct_changes.append(delta.pct_change)
 
         return {
             "mean_post": (
@@ -158,11 +156,11 @@ def rank_repos_by_metric(
         delta = get_pre_post_delta(repo_data, metric, breakpoint)
 
         if period == "pre":
-            value = delta["pre_mean"]
+            value = delta.pre_mean
         elif period == "post":
-            value = delta["post_mean"]
+            value = delta.post_mean
         elif period == "delta":
-            value = delta["pct_change"]
+            value = delta.pct_change
         else:
             raise ValueError(f"Unknown period: {period}")
 
@@ -212,8 +210,8 @@ def rank_repos_by_effect_size(
             continue
 
         metric_data = analysis[metric]
-        effect_size = metric_data.get("effect_size")
-        p_value = metric_data.get("p_value")
+        effect_size = metric_data.effect_size
+        p_value = metric_data.p_value
 
         if effect_size is None:
             continue
@@ -225,7 +223,7 @@ def rank_repos_by_effect_size(
                 "cluster": repo_data.cluster,
                 "effect_size": effect_size,
                 "p_value": p_value,
-                "pct_change": metric_data.get("pct_change"),
+                "pct_change": metric_data.pct_change,
             }
         )
 
