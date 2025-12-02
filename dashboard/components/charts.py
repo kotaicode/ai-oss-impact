@@ -37,14 +37,15 @@ def render_chart(
     # Render the chart
     st.plotly_chart(fig, width="stretch" if stretch else "content")
 
-    # Show caption below chart
+    # Show caption and explanation below chart
     if display_caption:
         st.caption(display_caption)
 
-    # Show expandable explanation
     if display_explanation:
-        with st.expander("ℹ️ More details", expanded=False):
-            st.markdown(display_explanation)
+        st.markdown(
+            f"<small style='color: gray;'>{display_explanation}</small>",
+            unsafe_allow_html=True,
+        )
 
     # Download button
     if show_download:

@@ -13,11 +13,29 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Hide auto-generated page links from sidebar (we use custom radio navigation)
+# Load Martel font
+st.markdown(
+    '<link href="https://fonts.googleapis.com/css2?family=Martel:wght@400;600;700&display=swap" rel="stylesheet">',
+    unsafe_allow_html=True,
+)
+
+# Custom styling
 st.markdown(
     """
     <style>
+    /* Hide auto-generated page links */
     [data-testid="stSidebarNav"] {display: none;}
+
+    /* Martel font for all text */
+    html, body, [class*="css"], .stApp, .stMarkdown, p, span, div, label {
+        font-family: 'Martel', serif !important;
+    }
+
+    h1, h2, h3, h4, h5, h6,
+    .stTitle, [data-testid="stHeading"] {
+        font-family: 'Martel', serif !important;
+        font-weight: 700 !important;
+    }
     </style>
     """,
     unsafe_allow_html=True,
