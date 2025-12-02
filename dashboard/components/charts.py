@@ -315,6 +315,69 @@ def create_multi_line_chart(
     return fig
 
 
+def create_comparison_chart(
+    data: list[tuple[str, pd.DataFrame]],
+    y_col: str = "value",
+    x_col: str = "month",
+    title: str = "",
+    y_label: str = "",
+    show_breakpoint: bool = True,
+    breakpoint: str = PRIMARY_BREAKPOINT,
+) -> go.Figure:
+    """Create overlay chart comparing multiple repos.
+
+    Args:
+        data: List of (repo_name, DataFrame) tuples
+        y_col: Y-axis column in each DataFrame
+        x_col: X-axis column (usually 'month')
+        title: Chart title
+        y_label: Y-axis label
+        show_breakpoint: Show breakpoint line
+        breakpoint: YYYY-MM format breakpoint
+
+    Returns:
+        Plotly figure with overlaid lines
+    """
+    fig = go.Figure()
+
+    colors = px.colors.qualitative.Set2
+    for i, (repo_name, df) in enumerate(data):
+        if df.empty:
+            continue
+        # Use short repo name for legend
+        short_name = repo_name.split("/")[-1] if "/" in repo_name else repo_name
+        fig.add_trace(
+            go.Scatter(
+                x=df[x_col],
+                y=df[y_col],
+                name=short_name,
+                mode="lines",
+                line={"color": colors[i % len(colors)]},
+                hovertemplate=f"{short_name}<br>%{{x}}: %{{y:.2f}}<extra></extra>",
+            )
+        )
+
+    if show_breakpoint:
+        add_breakpoint_line(fig, breakpoint)
+
+    fig.update_layout(
+        title=title,
+        xaxis_title="Month",
+        yaxis_title=y_label,
+        template="plotly_white",
+        hovermode="x unified",
+        legend={
+            "orientation": "h",
+            "yanchor": "bottom",
+            "y": 1.02,
+            "xanchor": "right",
+            "x": 1,
+        },
+    )
+
+    return fig
+
+
 def create_bar_chart(
     df: pd.DataFrame,
     x_col: str,

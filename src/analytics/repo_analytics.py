@@ -257,3 +257,29 @@ def get_seasonality(
     # Rename column for metrics function
     ts_renamed = ts.rename(columns={"value": metric})
     return metrics.detect_seasonality(ts_renamed, metric)
+
+
+def get_comparison_data(
+    repo_ids: list[int],
+    metric: str,
+) -> list[tuple[str, pd.DataFrame]]:
+    """Get metric time series for multiple repos.
+
+    Args:
+        repo_ids: List of repository IDs
+        metric: Metric name
+
+    Returns:
+        List of (repo_name, DataFrame) tuples for overlay chart
+    """
+    from .data_service import load_repo_data
+
+    result = []
+    for repo_id in repo_ids:
+        repo_data = load_repo_data(repo_id)
+        if repo_data is None:
+            continue
+        ts = get_metric_time_series(repo_data, metric)
+        if not ts.empty:
+            result.append((repo_data.full_name, ts))
+    return result

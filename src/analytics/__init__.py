@@ -31,6 +31,7 @@ from .derived_metrics import (
 from .repo_analytics import (
     RepoSummary,
     analyze_repo,
+    get_comparison_data,
     get_metric_time_series,
     get_pre_post_delta,
     get_repo_summary,
@@ -50,6 +51,7 @@ __all__ = [
     "analyze_repo",
     "get_metric_time_series",
     "get_pre_post_delta",
+    "get_comparison_data",
     # Cohort Analytics
     "get_cohort_summary",
     "get_cluster_summaries",

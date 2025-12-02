@@ -140,6 +140,37 @@ def cluster_filter(
     return None if selected == "All Clusters" else selected
 
 
+def cluster_multiselect(
+    include_all: bool = True,
+    key: str = "clusters",
+) -> list[str] | None:
+    """Render multi-select cluster filter.
+
+    Args:
+        include_all: Include "All Clusters" option
+        key: Session state key
+
+    Returns:
+        List of selected clusters, or None for "All Clusters"
+    """
+    clusters = get_available_clusters()
+
+    if include_all:
+        # Use checkbox for "All Clusters"
+        all_selected = st.checkbox("All Clusters", value=True, key=f"{key}_all")
+        if all_selected:
+            return None
+
+    selected = st.multiselect(
+        "Clusters",
+        options=clusters,
+        default=clusters[:1] if clusters else [],
+        key=key,
+    )
+
+    return selected if selected else None
+
+
 def repo_selector(
     cluster_filter_value: str | None = None,
     key: str = "repo",
@@ -176,14 +207,14 @@ def repo_selector(
 
 
 def repo_multiselect(
-    cluster_filter_value: str | None = None,
+    cluster_filter_value: str | list[str] | None = None,
     max_selections: int | None = None,
     key: str = "repos",
 ) -> list[int]:
     """Render multi-repo selector.
 
     Args:
-        cluster_filter_value: Only show repos from this cluster
+        cluster_filter_value: Only show repos from these cluster(s)
         max_selections: Maximum number of selections
         key: Session state key
 
@@ -193,7 +224,10 @@ def repo_multiselect(
     repos_df = get_available_repos()
 
     if cluster_filter_value:
-        repos_df = repos_df[repos_df["cluster"] == cluster_filter_value]
+        if isinstance(cluster_filter_value, str):
+            repos_df = repos_df[repos_df["cluster"] == cluster_filter_value]
+        else:
+            repos_df = repos_df[repos_df["cluster"].isin(cluster_filter_value)]
 
     if repos_df.empty:
         st.warning("No repos available")

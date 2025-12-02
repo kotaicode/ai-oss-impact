@@ -1,19 +1,22 @@
-"""Repo Explorer page - Single repository deep-dive."""
+"""Repo Explorer page - Single repository deep-dive or multi-repo comparison."""
 
+import pandas as pd
 import streamlit as st
 
 from dashboard.components.charts import (
+    create_comparison_chart,
     create_time_series_chart,
     render_chart,
 )
 from dashboard.components.filters import (
     breakpoint_selector,
-    cluster_filter,
+    cluster_multiselect,
     metric_selector,
-    repo_selector,
+    repo_multiselect,
 )
 from dashboard.components.kpi_cards import render_pre_post_comparison
 from src.analytics import (
+    get_comparison_data,
     get_metric_time_series,
     get_pre_post_delta,
     get_repo_summary,
@@ -33,16 +36,24 @@ def render() -> None:
     # Sidebar filters
     with st.sidebar:
         st.subheader("Filters")
-        cluster = cluster_filter()
-        repo_id = repo_selector(cluster_filter_value=cluster)
+        clusters = cluster_multiselect()
+        repo_ids = repo_multiselect(cluster_filter_value=clusters)
         breakpoint = breakpoint_selector()
         metric = metric_selector()
 
-    if repo_id is None:
-        st.info("Select a repository from the sidebar to explore.")
+    if not repo_ids:
+        st.info("Select one or more repositories from the sidebar to explore.")
         return
 
-    # Load data
+    # Route to appropriate view
+    if len(repo_ids) == 1:
+        render_single_repo(repo_ids[0], breakpoint, metric)
+    else:
+        render_comparison(repo_ids, breakpoint, metric)
+
+
+def render_single_repo(repo_id: int, breakpoint: str, metric: str) -> None:
+    """Render detailed single-repo view."""
     with st.spinner("Loading repository data..."):
         repo_data = load_repo_data(repo_id)
 
@@ -152,3 +163,91 @@ def render() -> None:
             render_chart(fig, chart_id="repo_contributor_growth")
         else:
             st.info("No contributor data available")
+
+
+def render_comparison(repo_ids: list[int], breakpoint: str, metric: str) -> None:
+    """Render multi-repo comparison view."""
+    st.subheader(f"Comparing {len(repo_ids)} Repositories")
+
+    # Load all repo data for summary table
+    with st.spinner("Loading repository data..."):
+        repos_data = []
+        for repo_id in repo_ids:
+            repo_data = load_repo_data(repo_id)
+            if repo_data:
+                repos_data.append(repo_data)
+
+    if not repos_data:
+        st.error("Could not load repository data.")
+        return
+
+    # Summary table
+    summary_rows = []
+    for repo_data in repos_data:
+        delta = get_pre_post_delta(repo_data, metric, breakpoint)
+        analysis = analyze_repo(repo_data, breakpoint)
+
+        effect_size = None
+        p_value = None
+        if metric in analysis:
+            effect_size = analysis[metric].effect_size
+            p_value = analysis[metric].p_value
+
+        summary_rows.append(
+            {
+                "Repository": repo_data.full_name.split("/")[-1],
+                "Cluster": repo_data.cluster,
+                "Stars": repo_data.stars,
+                "Pre Mean": round(delta.pre_mean, 2) if delta.pre_mean else None,
+                "Post Mean": round(delta.post_mean, 2) if delta.post_mean else None,
+                "% Change": round(delta.pct_change, 1) if delta.pct_change else None,
+                "Effect Size": round(effect_size, 3) if effect_size else None,
+                "p-value": round(p_value, 4) if p_value else None,
+                "Significant": "✅" if p_value and p_value < 0.05 else "❌",
+            }
+        )
+
+    summary_df = pd.DataFrame(summary_rows)
+    st.dataframe(summary_df, use_container_width=True, hide_index=True)
+
+    st.markdown("---")
+
+    # Comparison chart
+    st.subheader(f"{metric.replace('_', ' ').title()} Comparison")
+    comparison_data = get_comparison_data(repo_ids, metric)
+
+    if comparison_data:
+        fig = create_comparison_chart(
+            comparison_data,
+            y_col="value",
+            title=f"{metric.replace('_', ' ').title()} - All Selected Repos",
+            y_label=metric.replace("_", " ").title(),
+            show_breakpoint=True,
+            breakpoint=breakpoint,
+        )
+        render_chart(fig, chart_id="comparison_timeseries")
+    else:
+        st.info(f"No data available for {metric}")
+
+    # AI Mentions comparison
+    st.markdown("---")
+    st.subheader("AI Mentions Comparison")
+
+    ai_data = []
+    for repo_data in repos_data:
+        ai_df = get_ai_mention_rate(repo_data)
+        if not ai_df.empty:
+            ai_data.append((repo_data.full_name, ai_df))
+
+    if ai_data:
+        fig = create_comparison_chart(
+            ai_data,
+            y_col="ai_mention_rate",
+            title="AI Mention Rate (%) - All Selected Repos",
+            y_label="AI Mention Rate (%)",
+            show_breakpoint=True,
+            breakpoint=breakpoint,
+        )
+        render_chart(fig, chart_id="comparison_ai_mentions")
+    else:
+        st.info("No AI mention data available")
