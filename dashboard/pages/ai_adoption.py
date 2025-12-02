@@ -9,10 +9,10 @@ from dashboard.components.charts import (
     create_multi_line_chart,
     render_chart,
 )
-from dashboard.components.filters import breakpoint_selector
 from src.analytics import load_cohort_data
 from src.analytics.cohort_analytics import get_ai_adoption_summary
 from src.analytics.repo_analytics import get_ai_mention_rate, get_correlation_with_ai
+from src.config import PRIMARY_BREAKPOINT
 
 
 @st.cache_data(ttl=600)
@@ -25,10 +25,8 @@ def render() -> None:
     """Render the AI adoption page."""
     st.header("AI Adoption Tracker")
 
-    # Sidebar filters
-    with st.sidebar:
-        st.subheader("Configuration")
-        breakpoint = breakpoint_selector()
+    # Use global breakpoint from timeline
+    breakpoint = st.session_state.get("breakpoint", PRIMARY_BREAKPOINT)
 
     # Load data
     with st.spinner("Loading data..."):

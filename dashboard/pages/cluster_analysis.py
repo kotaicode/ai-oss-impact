@@ -9,7 +9,6 @@ from dashboard.components.charts import (
     render_chart,
 )
 from dashboard.components.filters import (
-    breakpoint_selector,
     cluster_filter,
     metric_selector,
 )
@@ -23,6 +22,7 @@ from src.analytics.comparison import (
     get_time_series_comparison,
     rank_repos_by_metric,
 )
+from src.config import PRIMARY_BREAKPOINT
 
 
 @st.cache_data(ttl=600)
@@ -45,8 +45,10 @@ def render() -> None:
     # Sidebar filters
     with st.sidebar:
         st.subheader("Filters")
-        breakpoint = breakpoint_selector()
         metric = metric_selector()
+
+    # Use global breakpoint from timeline
+    breakpoint = st.session_state.get("breakpoint", PRIMARY_BREAKPOINT)
 
     # Load data
     with st.spinner("Loading data..."):

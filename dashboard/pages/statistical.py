@@ -11,7 +11,6 @@ from dashboard.components.charts import (
 )
 from dashboard.components.filters import (
     alpha_selector,
-    breakpoint_selector,
     metric_selector,
 )
 from src.analytics import (
@@ -21,6 +20,7 @@ from src.analytics import (
 )
 from src.analytics.cohort_analytics import get_cohort_effect_sizes
 from src.analytics.comparison import rank_repos_by_effect_size
+from src.config import PRIMARY_BREAKPOINT
 
 
 @st.cache_data(ttl=600)
@@ -36,9 +36,11 @@ def render() -> None:
     # Sidebar filters
     with st.sidebar:
         st.subheader("Configuration")
-        breakpoint = breakpoint_selector()
         alpha = alpha_selector()
         metric = metric_selector()
+
+    # Use global breakpoint from timeline
+    breakpoint = st.session_state.get("breakpoint", PRIMARY_BREAKPOINT)
 
     # Load data
     with st.spinner("Loading data..."):

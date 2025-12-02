@@ -9,7 +9,6 @@ from dashboard.components.charts import (
     render_chart,
 )
 from dashboard.components.filters import (
-    breakpoint_selector,
     cluster_multiselect,
     metric_selector,
     repo_multiselect,
@@ -27,6 +26,7 @@ from src.analytics.repo_analytics import (
     get_ai_mention_rate,
     get_contributor_growth,
 )
+from src.config import PRIMARY_BREAKPOINT
 
 
 def render() -> None:
@@ -38,8 +38,10 @@ def render() -> None:
         st.subheader("Filters")
         clusters = cluster_multiselect()
         repo_ids = repo_multiselect(cluster_filter_value=clusters)
-        breakpoint = breakpoint_selector()
         metric = metric_selector()
+
+    # Use global breakpoint from timeline
+    breakpoint = st.session_state.get("breakpoint", PRIMARY_BREAKPOINT)
 
     if not repo_ids:
         st.info("Select one or more repositories from the sidebar to explore.")

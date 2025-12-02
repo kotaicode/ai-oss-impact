@@ -45,10 +45,14 @@ st.markdown(
 def main() -> None:
     """Main dashboard entry point."""
     st.title("AI OSS Impact Study")
+
+    # Dynamic subtitle showing current breakpoint
+    breakpoint_name = st.session_state.get("breakpoint_name", "AI-assisted coding")
+    breakpoint_date = st.session_state.get("breakpoint", "2022-10")
     st.markdown(
-        """
+        f"""
         Measuring observable changes in open source development patterns
-        before/after AI-assisted coding adoption (October 2022).
+        before/after **{breakpoint_name}** ({breakpoint_date}).
         """
     )
 
@@ -70,6 +74,13 @@ def main() -> None:
         list(pages.keys()),
         label_visibility="collapsed",
     )
+
+    # Render timeline for non-data-model pages
+    if selection != "Data Model":
+        from dashboard.components.timeline import render_breakpoint_timeline
+
+        render_breakpoint_timeline()
+        st.markdown("---")
 
     # Import and render selected page
     if selection == "Overview":
@@ -97,14 +108,16 @@ def main() -> None:
 
         data_model.render()
 
-    # Footer
+    # Footer with dynamic breakpoint info
     st.sidebar.markdown("---")
+    breakpoint_name = st.session_state.get("breakpoint_name", "Copilot GA + ChatGPT")
+    breakpoint_date = st.session_state.get("breakpoint", "2022-10")
     st.sidebar.markdown(
-        """
+        f"""
         **Data Range**: 2020-01 to 2025-10
 
-        **Primary Breakpoint**: October 2022
-        (Copilot GA + ChatGPT launch)
+        **Current Breakpoint**: {breakpoint_name}
+        ({breakpoint_date})
 
         **Repos Analyzed**: 21 across 9 clusters
         """

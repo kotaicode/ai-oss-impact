@@ -3,7 +3,7 @@
 import streamlit as st
 
 from dashboard.components.charts import create_bar_chart, create_heatmap, render_chart
-from dashboard.components.filters import breakpoint_selector, cluster_filter
+from dashboard.components.filters import cluster_filter
 from dashboard.components.kpi_cards import render_kpi_cards
 from src.analytics import (
     get_cohort_summary,
@@ -11,6 +11,7 @@ from src.analytics import (
     get_significant_findings,
     load_cohort_data,
 )
+from src.config import PRIMARY_BREAKPOINT
 
 
 @st.cache_data(ttl=600)
@@ -27,7 +28,9 @@ def render() -> None:
     with st.sidebar:
         st.subheader("Filters")
         cluster = cluster_filter()
-        breakpoint = breakpoint_selector()
+
+    # Use global breakpoint from timeline
+    breakpoint = st.session_state.get("breakpoint", PRIMARY_BREAKPOINT)
 
     # Load data
     with st.spinner("Loading data..."):
