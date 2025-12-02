@@ -121,6 +121,17 @@ def get_metric_time_series(
     Returns:
         DataFrame with month and value columns
     """
+    from .derived_metrics import calculate_lines_per_commit
+
+    # Handle derived metrics that need computation
+    if metric == "lines_per_commit":
+        if repo_data.commits.empty:
+            return pd.DataFrame(columns=["month", "value"])  # type: ignore[arg-type]
+        result = repo_data.commits[["month"]].copy()
+        result["value"] = calculate_lines_per_commit(repo_data.commits).values
+        sorted_result: pd.DataFrame = result.sort_values("month")  # type: ignore[assignment]
+        return sorted_result
+
     # Map metric to source DataFrame and column
     # Includes aliases for dashboard compatibility (e.g., "commits" -> "commit_count")
     metric_map = {
@@ -152,7 +163,7 @@ def get_metric_time_series(
     if df.empty or col not in df.columns:
         return pd.DataFrame(columns=["month", "value"])  # type: ignore[arg-type]
 
-    result: pd.DataFrame = df[["month", col]].copy()  # type: ignore[assignment]
+    result = df[["month", col]].copy()
     result.columns = ["month", "value"]  # type: ignore[assignment]
     sorted_result: pd.DataFrame = result.sort_values("month")  # type: ignore[assignment]
     return sorted_result

@@ -25,6 +25,7 @@ from .derived_metrics import (
     calculate_churn_rate,
     calculate_first_timer_success_rate,
     calculate_issue_velocity,
+    calculate_lines_per_commit,
     calculate_merge_rate,
     calculate_net_code_change,
 )
@@ -69,4 +70,5 @@ __all__ = [
     "calculate_churn_rate",
     "calculate_author_productivity",
     "calculate_issue_velocity",
+    "calculate_lines_per_commit",
 ]

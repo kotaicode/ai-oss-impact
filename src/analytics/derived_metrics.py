@@ -91,6 +91,22 @@ def calculate_author_productivity(commits_df: pd.DataFrame) -> pd.Series:
     )
 
 
+def calculate_lines_per_commit(commits_df: pd.DataFrame) -> pd.Series:
+    """Calculate lines changed per commit per month.
+
+    Args:
+        commits_df: DataFrame from get_commits_df()
+
+    Returns:
+        Series with (lines_added + lines_deleted) / commit_count
+    """
+    if commits_df.empty or "commit_count" not in commits_df.columns:
+        return pd.Series(dtype=float)
+
+    total_lines = commits_df["lines_added"] + commits_df["lines_deleted"]
+    return (total_lines / commits_df["commit_count"]).fillna(0).round(1)
+
+
 def calculate_issue_velocity(issues_df: pd.DataFrame) -> pd.Series:
     """Calculate issue velocity (closed / opened) per month.
 
@@ -150,6 +166,7 @@ def add_derived_columns(
     result["net_code_change"] = calculate_net_code_change(commits_df).values
     result["churn_rate"] = calculate_churn_rate(commits_df).values
     result["author_productivity"] = calculate_author_productivity(commits_df).values
+    result["lines_per_commit"] = calculate_lines_per_commit(commits_df).values
 
     # PR-based metrics (merge on month)
     if not prs_df.empty:

@@ -585,14 +585,24 @@ def run_full_analysis(
     Returns:
         Dict with repo_id and MetricAnalysis for each metric
     """
+    from src.analytics.derived_metrics import calculate_lines_per_commit
+
     results: dict[str, MetricAnalysis | int] = {"repo_id": repo_id}
+
+    # Add derived metrics to commits_df
+    commits_with_derived = commits_df.copy()
+    if not commits_df.empty:
+        commits_with_derived["lines_per_commit"] = calculate_lines_per_commit(
+            commits_df
+        ).values
 
     # Commit metrics
     metrics_to_test = [
-        ("commits", commits_df, "commit_count"),
-        ("unique_authors", commits_df, "unique_authors"),
-        ("lines_added", commits_df, "lines_added"),
-        ("lines_deleted", commits_df, "lines_deleted"),
+        ("commits", commits_with_derived, "commit_count"),
+        ("unique_authors", commits_with_derived, "unique_authors"),
+        ("lines_added", commits_with_derived, "lines_added"),
+        ("lines_deleted", commits_with_derived, "lines_deleted"),
+        ("lines_per_commit", commits_with_derived, "lines_per_commit"),
     ]
 
     # PR metrics
