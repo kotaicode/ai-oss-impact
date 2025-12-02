@@ -210,7 +210,7 @@ def metric_selector(
         Selected metric name
     """
     default_metrics = [
-        "commit_count",
+        "commits",
         "unique_authors",
         "lines_added",
         "prs_opened",
@@ -225,7 +225,7 @@ def metric_selector(
 
     # Create display labels
     labels = {
-        "commit_count": "Commits",
+        "commits": "Commits",
         "unique_authors": "Unique Authors",
         "lines_added": "Lines Added",
         "lines_deleted": "Lines Deleted",
