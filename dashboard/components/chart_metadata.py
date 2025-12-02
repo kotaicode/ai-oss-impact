@@ -15,13 +15,27 @@ class ChartMeta:
         """Combined text for PNG export."""
         return f"{self.caption}\n\n{self.explanation}"
 
+    def format_with_breakpoint(
+        self, breakpoint_date: str, breakpoint_name: str
+    ) -> "ChartMeta":
+        """Return a new ChartMeta with breakpoint placeholders filled in."""
+        return ChartMeta(
+            chart_id=self.chart_id,
+            caption=self.caption.format(
+                breakpoint_date=breakpoint_date, breakpoint_name=breakpoint_name
+            ),
+            explanation=self.explanation.format(
+                breakpoint_date=breakpoint_date, breakpoint_name=breakpoint_name
+            ),
+        )
 
-# Chart metadata registry
+
+# Chart metadata registry - use {breakpoint_date} and {breakpoint_name} placeholders
 CHART_METADATA: dict[str, ChartMeta] = {
     # Overview page
     "overview_effect_heatmap": ChartMeta(
         chart_id="overview_effect_heatmap",
-        caption="Cohen's d effect sizes comparing metrics before and after Oct 2022.",
+        caption="Cohen's d effect sizes comparing metrics before and after {breakpoint_date} ({breakpoint_name}).",
         explanation="Blue indicates increases post-AI era, red indicates decreases. "
         "Effect sizes > 0.8 are large, 0.5-0.8 medium, 0.2-0.5 small. "
         "This matrix shows which repositories and metrics changed most significantly.",
@@ -37,7 +51,7 @@ CHART_METADATA: dict[str, ChartMeta] = {
     "repo_metric_timeseries": ChartMeta(
         chart_id="repo_metric_timeseries",
         caption="Monthly metric values with AI era breakpoint marker.",
-        explanation="The red dashed line marks October 2022 (GitHub Copilot GA + ChatGPT launch). "
+        explanation="The red dashed line marks {breakpoint_date} ({breakpoint_name}). "
         "Compare patterns before and after this line to identify potential AI-related changes. "
         "Seasonal patterns may be visible as recurring peaks/troughs.",
     ),
@@ -45,7 +59,7 @@ CHART_METADATA: dict[str, ChartMeta] = {
         chart_id="repo_ai_mentions",
         caption="Percentage of commits/PRs mentioning AI tools over time.",
         explanation="AI mention rate tracks references to tools like Copilot, ChatGPT, Claude in commits and PRs. "
-        "Rising rates after Oct 2022 suggest increasing AI tool adoption in the project. "
+        "Rising rates after {breakpoint_date} suggest increasing AI tool adoption in the project. "
         "Rate is calculated as (AI mentions / total activity) × 100.",
     ),
     "repo_contributor_growth": ChartMeta(
@@ -96,14 +110,14 @@ CHART_METADATA: dict[str, ChartMeta] = {
         chart_id="ai_rate_increase",
         caption="Change in AI mention rate from pre to post-AI era.",
         explanation="Calculated as (post-era rate) - (pre-era rate) in percentage points. "
-        "Positive values indicate increased AI discussion after Oct 2022. "
+        "Positive values indicate increased AI discussion after {breakpoint_date}. "
         "Normalized rates allow fair comparison across different-sized repositories.",
     ),
     "ai_timeseries": ChartMeta(
         chart_id="ai_timeseries",
         caption="AI mention rates over time for selected repositories.",
         explanation="Shows how AI tool references evolved month-by-month. "
-        "Expect near-zero rates before Oct 2022, with potential increases afterward. "
+        "Expect near-zero rates before {breakpoint_date}, with potential increases afterward. "
         "Different trajectories may reflect varying adoption speeds across projects.",
     ),
     "ai_correlation_bar": ChartMeta(
@@ -131,7 +145,7 @@ CHART_METADATA: dict[str, ChartMeta] = {
     "cluster_post_values": ChartMeta(
         chart_id="cluster_post_values",
         caption="Average post-AI era metric values by cluster.",
-        explanation="Shows absolute metric levels in the post-October 2022 period. "
+        explanation="Shows absolute metric levels in the post-{breakpoint_date} period. "
         "Useful for comparing baseline activity levels across technology clusters. "
         "Higher values don't necessarily indicate better outcomes - context matters.",
     ),
@@ -145,13 +159,39 @@ CHART_METADATA: dict[str, ChartMeta] = {
 }
 
 
-def get_chart_meta(chart_id: str) -> ChartMeta | None:
-    """Get metadata for a chart by ID.
+def get_chart_meta(
+    chart_id: str,
+    breakpoint_date: str | None = None,
+    breakpoint_name: str | None = None,
+) -> ChartMeta | None:
+    """Get metadata for a chart by ID, with breakpoint placeholders filled in.
 
     Args:
         chart_id: Unique identifier for the chart
+        breakpoint_date: Date string (e.g., "2022-10") to replace {breakpoint_date}
+        breakpoint_name: Name string to replace {breakpoint_name}
 
     Returns:
         ChartMeta if found, None otherwise
     """
-    return CHART_METADATA.get(chart_id)
+    meta = CHART_METADATA.get(chart_id)
+    if meta is None:
+        return None
+
+    # Try to get breakpoint from Streamlit session state if not provided
+    if breakpoint_date is None or breakpoint_name is None:
+        try:
+            import streamlit as st
+
+            if breakpoint_date is None:
+                breakpoint_date = st.session_state.get("breakpoint", "2022-10")
+            if breakpoint_name is None:
+                breakpoint_name = st.session_state.get(
+                    "breakpoint_name", "Copilot GA + ChatGPT"
+                )
+        except Exception:
+            # Fallback if session state unavailable
+            breakpoint_date = breakpoint_date or "2022-10"
+            breakpoint_name = breakpoint_name or "Copilot GA + ChatGPT"
+
+    return meta.format_with_breakpoint(breakpoint_date, breakpoint_name)
