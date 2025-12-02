@@ -44,7 +44,16 @@ st.markdown(
 
 def main() -> None:
     """Main dashboard entry point."""
-    st.title("AI OSS Impact Study")
+    # Title row with breakpoint dropdown on the right
+    title_col, dropdown_col = st.columns([3, 1])
+
+    with title_col:
+        st.title("AI OSS Impact Study")
+
+    with dropdown_col:
+        from dashboard.components.timeline import render_breakpoint_dropdown
+
+        render_breakpoint_dropdown()
 
     # Dynamic subtitle showing current breakpoint
     breakpoint_name = st.session_state.get("breakpoint_name", "AI-assisted coding")
@@ -74,13 +83,6 @@ def main() -> None:
         list(pages.keys()),
         label_visibility="collapsed",
     )
-
-    # Render timeline for non-data-model pages
-    if selection != "Data Model":
-        from dashboard.components.timeline import render_breakpoint_timeline
-
-        render_breakpoint_timeline()
-        st.markdown("---")
 
     # Import and render selected page
     if selection == "Overview":

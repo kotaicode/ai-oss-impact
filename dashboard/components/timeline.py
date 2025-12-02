@@ -1,4 +1,4 @@
-"""Timeline component for breakpoint selection."""
+"""Timeline/breakpoint selection components."""
 
 import streamlit as st
 
@@ -20,10 +20,10 @@ def get_breakpoint_info(date: str) -> dict | None:
     return None
 
 
-def render_breakpoint_timeline() -> str:
-    """Render breakpoint timeline slider at top of page.
+def render_breakpoint_dropdown() -> str:
+    """Render breakpoint dropdown selector.
 
-    The slider shows predefined AI milestones sorted by date.
+    A compact dropdown for selecting AI milestone breakpoints.
     Selection persists across pages via st.session_state.
 
     Returns:
@@ -44,19 +44,14 @@ def render_breakpoint_timeline() -> str:
 
     # Find current label (default to first if not found)
     current_label = date_to_label.get(st.session_state.breakpoint, labels[0])
+    current_index = labels.index(current_label) if current_label in labels else 0
 
-    # Show available breakpoints as reference
-    st.caption(
-        "**Available breakpoints:** " + " → ".join([p["name"] for _, p in options])
-    )
-
-    # Render slider
-    selected_label = st.select_slider(
-        "Select AI Milestone Breakpoint",
+    # Render dropdown
+    selected_label = st.selectbox(
+        "Choose your breakpoint",
         options=labels,
-        value=current_label,
-        key="timeline_slider",
-        help="Drag to select breakpoint. Data before this date is 'pre-AI era'.",
+        index=current_index,
+        key="breakpoint_dropdown",
     )
 
     # Update session state
@@ -67,6 +62,11 @@ def render_breakpoint_timeline() -> str:
     if info:
         st.session_state.breakpoint_name = info["name"]
         st.session_state.breakpoint_description = info["description"]
-        st.caption(f"📍 **{info['name']}** ({info['date']}): {info['description']}")
 
     return str(st.session_state.breakpoint)
+
+
+# Keep old function for backwards compatibility if needed
+def render_breakpoint_timeline() -> str:
+    """Render breakpoint timeline slider (deprecated, use render_breakpoint_dropdown)."""
+    return render_breakpoint_dropdown()

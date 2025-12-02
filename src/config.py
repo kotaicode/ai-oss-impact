@@ -60,21 +60,11 @@ BREAKPOINT_PRESETS = {
         "name": "GPT-4",
         "description": "GPT-4 model release",
     },
-    # "llama-1": {
-    #     "date": "2023-02",
-    #     "name": "LLaMA",
-    #     "description": "Meta’s first LLaMA models",
-    # },
     "chatgpt-plus": {
         "date": "2023-02",
         "name": "ChatGPT Plus",
         "description": "Paid tier for ChatGPT",
     },
-    # "gpt-4v": {
-    #     "date": "2023-09",
-    #     "name": "GPT-4V",
-    #     "description": "Vision-enabled GPT-4",
-    # },
     "gpt-4-turbo": {
         "date": "2023-11",
         "name": "GPT-4 Turbo",
@@ -85,21 +75,6 @@ BREAKPOINT_PRESETS = {
         "name": "Claude 2",
         "description": "Anthropic’s upgraded Claude",
     },
-    # "llama-2": {
-    #     "date": "2023-07",
-    #     "name": "LLaMA 2",
-    #     "description": "Open-weight LLaMA v2 release",
-    # },
-    # "midjourney-v5": {
-    #     "date": "2023-03",
-    #     "name": "Midjourney v5",
-    #     "description": "Major image quality upgrade",
-    # },
-    # "gpt-store": {
-    #     "date": "2024-01",
-    #     "name": "GPT Store",
-    #     "description": "Marketplace for custom GPTs",
-    # },
     "claude-3": {
         "date": "2024-03",
         "name": "Claude 3",
