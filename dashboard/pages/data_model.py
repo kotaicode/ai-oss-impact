@@ -9,8 +9,6 @@ from src.config import AI_KEYWORDS, BREAKPOINT_PRESETS
 
 def render() -> None:
     """Render the data model page."""
-    st.header("Data Model & Documentation")
-
     # Tabs for different sections
     tab1, tab2, tab3, tab4, tab5 = st.tabs(
         [

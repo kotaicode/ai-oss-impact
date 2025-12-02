@@ -33,8 +33,6 @@ def load_data():
 
 def render() -> None:
     """Render the cluster analysis page."""
-    st.header("Cluster Analysis")
-
     # View mode selection
     view_mode = st.radio(
         "View Mode",

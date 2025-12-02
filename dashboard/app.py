@@ -42,31 +42,28 @@ st.markdown(
 )
 
 
-def main() -> None:
-    """Main dashboard entry point."""
-    # Title row with breakpoint dropdown on the right
+def render_page_header(title: str) -> None:
+    """Render page header with title and breakpoint dropdown."""
+    from dashboard.components.timeline import render_breakpoint_dropdown
+
     title_col, dropdown_col = st.columns([3, 1])
 
     with title_col:
-        st.title("AI OSS Impact Study")
+        st.header(title)
 
     with dropdown_col:
-        from dashboard.components.timeline import render_breakpoint_dropdown
-
         render_breakpoint_dropdown()
 
-    # Dynamic subtitle showing current breakpoint
+    # Small subtitle with current breakpoint
     breakpoint_name = st.session_state.get("breakpoint_name", "AI-assisted coding")
     breakpoint_date = st.session_state.get("breakpoint", "2022-10")
-    st.markdown(
-        f"""
-        Measuring observable changes in open source development patterns
-        before/after **{breakpoint_name}** ({breakpoint_date}).
-        """
-    )
+    st.caption(f"Comparing before/after **{breakpoint_name}** ({breakpoint_date})")
 
-    # Navigation
-    st.sidebar.title("Navigation")
+
+def main() -> None:
+    """Main dashboard entry point."""
+    # Main title in sidebar
+    st.sidebar.title("AI OSS Impact Study")
 
     pages = {
         "Overview": "pages.1_overview",
@@ -84,28 +81,34 @@ def main() -> None:
         label_visibility="collapsed",
     )
 
-    # Import and render selected page
+    # Render page header and content
     if selection == "Overview":
+        render_page_header("Overview")
         from dashboard.pages import overview
 
         overview.render()
     elif selection == "Repo Explorer":
+        render_page_header("Repo Explorer")
         from dashboard.pages import repo_explorer
 
         repo_explorer.render()
     elif selection == "Cluster Analysis":
+        render_page_header("Cluster Analysis")
         from dashboard.pages import cluster_analysis
 
         cluster_analysis.render()
     elif selection == "Statistical Analysis":
+        render_page_header("Statistical Analysis")
         from dashboard.pages import statistical
 
         statistical.render()
     elif selection == "AI Adoption":
+        render_page_header("AI Adoption")
         from dashboard.pages import ai_adoption
 
         ai_adoption.render()
     elif selection == "Data Model":
+        render_page_header("Data Model")
         from dashboard.pages import data_model
 
         data_model.render()

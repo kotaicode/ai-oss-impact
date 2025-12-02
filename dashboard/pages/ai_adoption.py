@@ -23,8 +23,6 @@ def load_data():
 
 def render() -> None:
     """Render the AI adoption page."""
-    st.header("AI Adoption Tracker")
-
     # Use global breakpoint from timeline
     breakpoint = st.session_state.get("breakpoint", PRIMARY_BREAKPOINT)
 

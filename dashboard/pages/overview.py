@@ -22,8 +22,6 @@ def load_data(cluster: str | None = None):
 
 def render() -> None:
     """Render the overview page."""
-    st.header("Cohort Overview")
-
     # Sidebar filters
     with st.sidebar:
         st.subheader("Filters")

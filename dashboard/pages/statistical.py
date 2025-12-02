@@ -31,8 +31,6 @@ def load_data():
 
 def render() -> None:
     """Render the statistical analysis page."""
-    st.header("Statistical Analysis")
-
     # Sidebar filters
     with st.sidebar:
         st.subheader("Configuration")

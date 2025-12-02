@@ -31,8 +31,6 @@ from src.config import PRIMARY_BREAKPOINT
 
 def render() -> None:
     """Render the repo explorer page."""
-    st.header("Repository Explorer")
-
     # Sidebar filters
     with st.sidebar:
         st.subheader("Filters")
