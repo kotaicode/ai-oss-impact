@@ -34,6 +34,8 @@ def compare_repos(
         "issues_opened",
         "issues_closed",
         "issue_close_time",
+        "releases",
+        "days_since_release",
     ]
 
     if metrics is None:

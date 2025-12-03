@@ -56,6 +56,7 @@ def render() -> None:
         total_commits=summary["total_commits"],
         total_prs=summary["total_prs"],
         total_contributors=summary["total_contributors"],
+        total_releases=summary["total_releases"],
     )
 
     # Two columns for main content
@@ -98,13 +99,16 @@ def render() -> None:
 
                 if heatmap_data:
                     heatmap_df = pd.DataFrame(heatmap_data)
+                    # Dynamic height: 30px per repo, min 400, max 800
+                    num_repos = len(effect_matrix)
+                    chart_height = max(400, min(800, num_repos * 35))
                     fig = create_heatmap(
                         heatmap_df,
                         x_col="metric",
                         y_col="repo",
                         value_col="effect_size",
                         title="Effect Sizes by Repository and Metric",
-                        height=600,
+                        height=chart_height,
                     )
                     render_chart(fig, chart_id="overview_effect_heatmap")
 

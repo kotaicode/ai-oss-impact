@@ -311,6 +311,8 @@ def metric_selector(
         "issues_opened",
         "issues_closed",
         "issue_close_time",
+        "releases",
+        "days_since_release",
     ]
 
     metrics = available_metrics or default_metrics
@@ -330,6 +332,8 @@ def metric_selector(
         "issues_opened": "Issues Opened",
         "issues_closed": "Issues Closed",
         "issue_close_time": "Issue Close Time (days)",
+        "releases": "Releases",
+        "days_since_release": "Days Between Releases",
     }
 
     display_options = [labels.get(m, m) for m in metrics]

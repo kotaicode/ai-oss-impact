@@ -105,6 +105,7 @@ def analyze_repo(
         repo_data.prs,
         repo_data.issues if not repo_data.issues.empty else None,
         breakpoint,
+        repo_data.releases if not repo_data.releases.empty else None,
     )
 
 
@@ -129,6 +130,19 @@ def get_metric_time_series(
             return pd.DataFrame(columns=["month", "value"])  # type: ignore[arg-type]
         result = repo_data.commits[["month"]].copy()
         result["value"] = calculate_lines_per_commit(repo_data.commits).values
+        sorted_result: pd.DataFrame = result.sort_values("month")  # type: ignore[assignment]
+        return sorted_result
+
+    # Handle release metrics (need aggregation via calculate_release_frequency)
+    if metric in ("releases", "days_since_release"):
+        release_freq = metrics.calculate_release_frequency(repo_data.releases)
+        if release_freq.empty:
+            return pd.DataFrame(columns=["month", "value"])  # type: ignore[arg-type]
+        col = "release_count" if metric == "releases" else "avg_days_since_last"
+        if col not in release_freq.columns:
+            return pd.DataFrame(columns=["month", "value"])  # type: ignore[arg-type]
+        result = release_freq[["month", col]].copy()
+        result.columns = ["month", "value"]  # type: ignore[assignment]
         sorted_result: pd.DataFrame = result.sort_values("month")  # type: ignore[assignment]
         return sorted_result
 

@@ -156,6 +156,21 @@ CHART_METADATA: dict[str, ChartMeta] = {
         "Positive values indicate growth, negative values indicate decline. "
         "Normalizes for different baseline levels across clusters.",
     ),
+    # Release metrics
+    "repo_releases_timeseries": ChartMeta(
+        chart_id="repo_releases_timeseries",
+        caption="Release frequency over time with AI era breakpoint marker.",
+        explanation="Shows the number of releases published each month. "
+        "More frequent releases may indicate faster iteration cycles. "
+        "Compare pre/post {breakpoint_date} to see if AI tools affected release cadence.",
+    ),
+    "repo_days_between_releases": ChartMeta(
+        chart_id="repo_days_between_releases",
+        caption="Average days between releases over time.",
+        explanation="Lower values indicate more frequent releases. "
+        "Decreasing trends suggest accelerating release cycles. "
+        "High variance may indicate irregular release schedules.",
+    ),
 }
 
 

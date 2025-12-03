@@ -88,6 +88,7 @@ def get_cluster_summaries(
             for repo in repos
         )
         total_contributors = sum(len(repo.contributors) for repo in repos)
+        total_releases = sum(len(repo.releases) for repo in repos)
 
         summaries[cluster] = {
             "cluster_name": cluster,
@@ -96,6 +97,7 @@ def get_cluster_summaries(
             "total_commits": int(total_commits),
             "total_prs": int(total_prs),
             "total_contributors": total_contributors,
+            "total_releases": total_releases,
         }
 
     return summaries

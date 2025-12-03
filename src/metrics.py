@@ -185,13 +185,20 @@ def calculate_release_frequency(releases_df: pd.DataFrame) -> pd.DataFrame:
         releases_df: DataFrame from get_releases_df()
 
     Returns:
-        DataFrame with month, release_count, days_since_last
+        DataFrame with month, release_count, avg_days_since_last
     """
+    from .config import DATE_RANGE
+
     if releases_df.empty:
-        return pd.DataFrame(columns=["month", "release_count", "days_since_last"])  # type: ignore[arg-type]
+        return pd.DataFrame(columns=["month", "release_count", "avg_days_since_last"])  # type: ignore[arg-type]
 
     df = releases_df.copy()
-    df["published_at"] = pd.to_datetime(df["published_at"])
+    df["published_at"] = pd.to_datetime(df["published_at"], utc=True)
+
+    # Filter to project date range (2020-01 onwards)
+    df = df[df["month"] >= DATE_RANGE[0]]
+    if df.empty:
+        return pd.DataFrame(columns=["month", "release_count", "avg_days_since_last"])  # type: ignore[arg-type]
 
     # Sort by date and calculate days between releases
     df = df.sort_values("published_at")
@@ -572,6 +579,7 @@ def run_full_analysis(
     prs_df: pd.DataFrame,
     issues_df: pd.DataFrame | None = None,
     breakpoint: str = PRIMARY_BREAKPOINT,
+    releases_df: pd.DataFrame | None = None,
 ) -> dict[str, MetricAnalysis | int]:
     """Run complete statistical analysis for a single repository.
 
@@ -581,6 +589,7 @@ def run_full_analysis(
         prs_df: DataFrame from get_prs_df()
         issues_df: Optional DataFrame from get_issues_df()
         breakpoint: YYYY-MM format breakpoint
+        releases_df: Optional DataFrame from get_releases_df()
 
     Returns:
         Dict with repo_id and MetricAnalysis for each metric
@@ -626,6 +635,17 @@ def run_full_analysis(
                 ("issue_close_time", issues_df, "avg_time_to_close_days"),
             ]
         )
+
+    # Release metrics
+    if releases_df is not None and not releases_df.empty:
+        release_freq = calculate_release_frequency(releases_df)
+        if not release_freq.empty:
+            metrics_to_test.extend(
+                [
+                    ("releases", release_freq, "release_count"),
+                    ("days_since_release", release_freq, "avg_days_since_last"),
+                ]
+            )
 
     for metric_name, df, col in metrics_to_test:
         if col not in df.columns:

@@ -52,6 +52,7 @@ def render_kpi_cards(
     total_commits: int,
     total_prs: int,
     total_contributors: int,
+    total_releases: int | None = None,
     significant_findings: int | None = None,
 ) -> None:
     """Render standard cohort KPI cards.
@@ -61,6 +62,7 @@ def render_kpi_cards(
         total_commits: Total commits across cohort
         total_prs: Total PRs across cohort
         total_contributors: Total unique contributors
+        total_releases: Total releases across cohort
         significant_findings: Number of significant findings
     """
     kpis = [
@@ -69,6 +71,9 @@ def render_kpi_cards(
         {"label": "Total PRs", "value": f"{total_prs:,}"},
         {"label": "Contributors", "value": f"{total_contributors:,}"},
     ]
+
+    if total_releases is not None:
+        kpis.append({"label": "Total Releases", "value": f"{total_releases:,}"})
 
     if significant_findings is not None:
         kpis.append(
