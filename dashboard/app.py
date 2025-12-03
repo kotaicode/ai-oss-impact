@@ -212,6 +212,17 @@ def main() -> None:
         [Report Issue](https://github.com/sillyfellow/ai-oss-impact/issues)
         """
     )
+    st.sidebar.markdown(
+        """
+        <div style="font-size: 0.8em; color: #888; margin-top: 1rem; padding-top: 0.5rem;
+                    border-top: 1px solid #eee;">
+            © 2025 KotaiCode GmbH<br>
+            <a href="mailto:core@kotaico.de" style="color: #667eea;">Contact</a> ·
+            <a href="https://ai-oss-impact-study.kotaicode.solutions/imprint" target="_blank" style="color: #667eea;">Imprint</a>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 if __name__ == "__main__":
