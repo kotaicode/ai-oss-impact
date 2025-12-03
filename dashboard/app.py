@@ -122,6 +122,19 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
+    # Disclaimer banner
+    st.sidebar.markdown(
+        """
+        <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                    color: white; padding: 12px 16px; border-radius: 8px;
+                    margin: 10px 0; text-align: center; font-weight: 600;
+                    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.4);">
+            ⚠️ Correlation ≠ Causation
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
     pages = {
         "Overview": "pages.1_overview",
         "Repo Explorer": "pages.2_repo_explorer",
