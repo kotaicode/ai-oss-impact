@@ -206,18 +206,22 @@ def generate_png_with_annotations(
 def add_breakpoint_line(
     fig: go.Figure,
     breakpoint: str = PRIMARY_BREAKPOINT,
-    label: str = "AI Era Start",
+    label: str | None = None,
 ) -> go.Figure:
     """Add vertical breakpoint line to a figure.
 
     Args:
         fig: Plotly figure
         breakpoint: YYYY-MM format breakpoint
-        label: Annotation label
+        label: Annotation label (defaults to session state breakpoint_name)
 
     Returns:
         Modified figure
     """
+    # Get label from session state if not provided
+    if label is None:
+        label = st.session_state.get("breakpoint_name", "AI Era Start")
+
     # Add vline without annotation (avoids Plotly arithmetic issue with string x-values)
     fig.add_vline(
         x=breakpoint,
