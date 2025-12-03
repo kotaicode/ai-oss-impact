@@ -26,8 +26,15 @@ st.markdown(
     /* Hide auto-generated page links */
     [data-testid="stSidebarNav"] {display: none;}
 
-    /* Martel font for all text (excluding expander internals) */
-    html, body, [class*="css"], .stApp, .stMarkdown, p, span, div {
+    /* Martel font for text elements (excluding icons) */
+    html, body, [class*="css"], .stApp, .stMarkdown, p {
+        font-family: 'Martel', serif !important;
+    }
+
+    /* Apply to text containers but not icon spans */
+    .stMarkdown span, .stMarkdown div,
+    [data-testid="stText"], [data-testid="stCaption"],
+    .stSelectbox, .stMultiSelect, .stRadio, .stCheckbox {
         font-family: 'Martel', serif !important;
     }
 
