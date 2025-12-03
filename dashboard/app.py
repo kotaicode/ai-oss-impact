@@ -13,6 +13,33 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+# SEO Meta Tags
+st.markdown(
+    """
+    <meta name="description" content="Interactive dashboard analyzing AI's impact on open source development patterns across 21 major repositories. Compare commit velocity, PR cycles, and contributor activity before and after AI coding tools.">
+    <meta name="keywords" content="AI, open source, GitHub, Copilot, ChatGPT, development metrics, software engineering">
+    <meta name="author" content="AI OSS Impact Study">
+
+    <!-- Open Graph -->
+    <meta property="og:title" content="AI OSS Impact Study - Interactive Dashboard">
+    <meta property="og:description" content="Analyzing how AI coding tools changed open source development patterns">
+    <meta property="og:type" content="website">
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="AI OSS Impact Study">
+    <meta name="twitter:description" content="Interactive analysis of AI's impact on open source development">
+
+    <!-- Theme Color -->
+    <meta name="theme-color" content="#667eea">
+
+    <!-- Preconnect for fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    """,
+    unsafe_allow_html=True,
+)
+
 # Load Martel font
 st.markdown(
     '<link href="https://fonts.googleapis.com/css2?family=Martel:wght@400;600;700&display=swap" rel="stylesheet">',
@@ -43,6 +70,10 @@ st.markdown(
         font-family: 'Martel', serif !important;
         font-weight: 700 !important;
     }
+
+    /* Hide Streamlit branding */
+    footer {visibility: hidden;}
+    #MainMenu {visibility: hidden;}
     </style>
     """,
     unsafe_allow_html=True,
@@ -76,6 +107,20 @@ def main() -> None:
 
     # Main title in sidebar
     st.sidebar.title("AI OSS Impact Study")
+
+    # Sidebar description
+    st.sidebar.markdown(
+        """
+        <p style="font-size: 0.9em; color: #666; margin-top: -10px;">
+        Comparing development patterns across 21 open source projects to measure
+        AI's impact on commit velocity, PR cycles, and contributor activity.
+        </p>
+        <p style="font-size: 0.85em; color: #888;">
+        📚 See <strong>Data Model</strong> for the full repo list and methodology.
+        </p>
+        """,
+        unsafe_allow_html=True,
+    )
 
     pages = {
         "Overview": "pages.1_overview",
@@ -146,10 +191,12 @@ def main() -> None:
         f"""
         **Data Range**: 2020-01 to 2025-10
 
-        **Current Breakpoint**: {breakpoint_name}
-        ({breakpoint_date})
+        **Current Breakpoint**: {breakpoint_name} ({breakpoint_date})
 
         **Repos Analyzed**: 21 across 9 clusters
+
+        [GitHub](https://github.com/sillyfellow/ai-oss-impact) ·
+        [Report Issue](https://github.com/sillyfellow/ai-oss-impact/issues)
         """
     )
 
