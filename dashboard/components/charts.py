@@ -102,6 +102,12 @@ def generate_png_with_annotations(
     # Clone figure to avoid modifying original
     export_fig = go.Figure(fig)
 
+    # Set font family for PNG export (Martel with fallbacks)
+    export_fig.update_layout(
+        font_family="Martel, Georgia, serif",
+        title_font_family="Martel, Georgia, serif",
+    )
+
     # Calculate extra height needed for text
     text_height = 0
     annotations_to_add = []
@@ -117,7 +123,11 @@ def generate_png_with_annotations(
                 "y": -0.10,
                 "xanchor": "center",
                 "yanchor": "top",
-                "font": {"size": 11, "color": "gray"},
+                "font": {
+                    "size": 11,
+                    "color": "gray",
+                    "family": "Martel, Georgia, serif",
+                },
                 "showarrow": False,
             }
         )
@@ -137,7 +147,11 @@ def generate_png_with_annotations(
                 "y": -0.16,
                 "xanchor": "center",
                 "yanchor": "top",
-                "font": {"size": 9, "color": "darkgray"},
+                "font": {
+                    "size": 9,
+                    "color": "darkgray",
+                    "family": "Martel, Georgia, serif",
+                },
                 "showarrow": False,
             }
         )
@@ -160,6 +174,7 @@ def generate_png_with_annotations(
             "font": {
                 "size": 9,
                 "color": f"rgba(128,128,128,{config.get('watermark_opacity', 0.6)})",
+                "family": "Martel, Georgia, serif",
             },
             "showarrow": False,
         }
