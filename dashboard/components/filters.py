@@ -8,6 +8,13 @@ from src.analytics import get_available_clusters, get_available_repos
 from src.config import BREAKPOINT_PRESETS, DATE_RANGE, PRIMARY_BREAKPOINT
 
 
+def _sync_to_url() -> None:
+    """Sync session state to URL (deferred import to avoid circular deps)."""
+    from dashboard.url_state import sync_to_url
+
+    sync_to_url()
+
+
 def date_range_selector(
     key_prefix: str = "date",
     default_start: str | None = None,
@@ -130,11 +137,18 @@ def cluster_filter(
     else:
         options = clusters
 
+    # Get initial index from session state (may have been set from URL)
+    default_value = st.session_state.get(key)
+    default_index = 0
+    if default_value and default_value in options:
+        default_index = options.index(default_value)
+
     selected = st.selectbox(
         "Cluster",
         options=options,
-        index=0,
+        index=default_index,
         key=key,
+        on_change=_sync_to_url,
     )
 
     return None if selected == "All Clusters" else selected
@@ -157,15 +171,29 @@ def cluster_multiselect(
 
     if include_all:
         # Use checkbox for "All Clusters"
-        all_selected = st.checkbox("All Clusters", value=True, key=f"{key}_all")
+        all_selected = st.checkbox(
+            "All Clusters",
+            value=True,
+            key=f"{key}_all",
+            on_change=_sync_to_url,
+        )
         if all_selected:
             return None
+
+    # Get default from session state (may have been set from URL)
+    default_value = st.session_state.get(key)
+    if default_value and isinstance(default_value, list):
+        # Filter to only valid clusters
+        default_value = [c for c in default_value if c in clusters]
+    else:
+        default_value = clusters[:1] if clusters else []
 
     selected = st.multiselect(
         "Clusters",
         options=clusters,
-        default=clusters[:1] if clusters else [],
+        default=default_value,
         key=key,
+        on_change=_sync_to_url,
     )
 
     return selected if selected else None
@@ -236,13 +264,24 @@ def repo_multiselect(
     # Create display options
     options = repos_df["full_name"].tolist()
     id_map = dict(zip(repos_df["full_name"], repos_df["id"], strict=True))
+    name_map = {v: k for k, v in id_map.items()}
+
+    # Get default from session state (may have been set from URL as IDs)
+    default_ids = st.session_state.get(key)
+    if default_ids and isinstance(default_ids, list):
+        # Convert IDs to names, filter to valid ones
+        default_names = [name_map.get(rid) for rid in default_ids if rid in name_map]
+        default_names = [n for n in default_names if n]
+    else:
+        default_names = options[:3] if len(options) >= 3 else options
 
     selected = st.multiselect(
         "Repositories",
         options=options,
-        default=options[:3] if len(options) >= 3 else options,
+        default=default_names,
         key=key,
         max_selections=max_selections,
+        on_change=_sync_to_url,
     )
 
     return [id_map[name] for name in selected]
@@ -295,11 +334,22 @@ def metric_selector(
 
     display_options = [labels.get(m, m) for m in metrics]
     label_to_metric = dict(zip(display_options, metrics, strict=True))
+    metric_to_label = {v: k for k, v in label_to_metric.items()}
+
+    # Get default from session state (may have been set from URL as metric key)
+    default_metric = st.session_state.get(key)
+    default_index = 0
+    if default_metric and default_metric in metric_to_label:
+        default_label = metric_to_label[default_metric]
+        if default_label in display_options:
+            default_index = display_options.index(default_label)
 
     selected_label = st.selectbox(
         "Metric",
         options=display_options,
+        index=default_index,
         key=key,
+        on_change=_sync_to_url,
     )
 
     return label_to_metric[selected_label]
@@ -319,12 +369,23 @@ def alpha_selector(key: str = "alpha") -> float:
         "0.05 (95% confidence)": 0.05,
         "0.10 (90% confidence)": 0.10,
     }
+    value_to_label = {v: k for k, v in options.items()}
+    option_list = list(options.keys())
+
+    # Get default from session state (may have been set from URL as float)
+    default_alpha = st.session_state.get(key)
+    default_index = 1  # Default to 0.05
+    if default_alpha and default_alpha in value_to_label:
+        default_label = value_to_label[default_alpha]
+        if default_label in option_list:
+            default_index = option_list.index(default_label)
 
     selected = st.selectbox(
         "Significance Level",
-        options=list(options.keys()),
-        index=1,  # Default to 0.05
+        options=option_list,
+        index=default_index,
         key=key,
+        on_change=_sync_to_url,
     )
 
     return options[selected]

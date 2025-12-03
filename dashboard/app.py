@@ -62,6 +62,11 @@ def render_page_header(title: str) -> None:
 
 def main() -> None:
     """Main dashboard entry point."""
+    from dashboard.url_state import init_from_url, sync_to_url
+
+    # Initialize session state from URL on first load
+    init_from_url()
+
     # Main title in sidebar
     st.sidebar.title("AI OSS Impact Study")
 
@@ -74,10 +79,23 @@ def main() -> None:
         "Data Model": "pages.6_data_model",
     }
 
+    # Get initial page from session state (may have been set from URL)
+    page_list = list(pages.keys())
+    initial_page = st.session_state.get("current_page", "Overview")
+    initial_index = page_list.index(initial_page) if initial_page in page_list else 0
+
+    def on_page_change() -> None:
+        """Sync page selection to URL."""
+        st.session_state.current_page = st.session_state._nav_radio
+        sync_to_url()
+
     # Use radio buttons for navigation
     selection = st.sidebar.radio(
         "Go to",
-        list(pages.keys()),
+        page_list,
+        index=initial_index,
+        key="_nav_radio",
+        on_change=on_page_change,
         label_visibility="collapsed",
     )
 

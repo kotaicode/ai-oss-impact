@@ -24,11 +24,13 @@ def render_breakpoint_dropdown() -> str:
     """Render breakpoint dropdown selector.
 
     A compact dropdown for selecting AI milestone breakpoints.
-    Selection persists across pages via st.session_state.
+    Selection persists across pages via st.session_state and URL.
 
     Returns:
         Selected breakpoint date (YYYY-MM)
     """
+    from dashboard.url_state import sync_to_url
+
     # Initialize session state if needed
     if "breakpoint" not in st.session_state:
         st.session_state.breakpoint = PRIMARY_BREAKPOINT
@@ -46,15 +48,26 @@ def render_breakpoint_dropdown() -> str:
     current_label = date_to_label.get(st.session_state.breakpoint, labels[0])
     current_index = labels.index(current_label) if current_label in labels else 0
 
+    def on_change() -> None:
+        """Update session state and sync to URL on breakpoint change."""
+        selected = st.session_state.breakpoint_dropdown
+        st.session_state.breakpoint = label_to_date[selected]
+        info = get_breakpoint_info(st.session_state.breakpoint)
+        if info:
+            st.session_state.breakpoint_name = info["name"]
+            st.session_state.breakpoint_description = info["description"]
+        sync_to_url()
+
     # Render dropdown
     selected_label = st.selectbox(
         "Choose your breakpoint",
         options=labels,
         index=current_index,
         key="breakpoint_dropdown",
+        on_change=on_change,
     )
 
-    # Update session state
+    # Update session state (for initial render without on_change)
     st.session_state.breakpoint = label_to_date[selected_label]
 
     # Store breakpoint name for use elsewhere

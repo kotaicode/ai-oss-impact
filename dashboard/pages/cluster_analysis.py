@@ -33,6 +33,8 @@ def load_data():
 
 def render() -> None:
     """Render the cluster analysis page."""
+    from dashboard.url_state import sync_to_url
+
     st.markdown(
         """
         Repositories are grouped into **clusters** by technology (e.g., *js-frontend*,
@@ -41,11 +43,25 @@ def render() -> None:
         """
     )
 
+    # Get default view mode from session state (may have been set from URL)
+    default_view = st.session_state.get("view_mode", "Within Cluster")
+    view_options = ["Within Cluster", "Across Clusters"]
+    default_index = (
+        view_options.index(default_view) if default_view in view_options else 0
+    )
+
+    def on_view_change() -> None:
+        """Sync view mode to URL."""
+        sync_to_url()
+
     # View mode selection
     view_mode = st.radio(
         "View Mode",
-        ["Within Cluster", "Across Clusters"],
+        view_options,
+        index=default_index,
         horizontal=True,
+        key="view_mode",
+        on_change=on_view_change,
     )
 
     # Sidebar filters
@@ -204,16 +220,37 @@ def render_across_clusters(
     st.markdown("---")
     st.subheader("Head-to-Head Cluster Comparison")
 
+    from dashboard.url_state import sync_to_url
+
     available_clusters = list(get_cluster_summaries(cohort_data).keys())
+
+    # Get defaults from session state (may have been set from URL)
+    default_a = st.session_state.get("cluster_a")
+    default_b = st.session_state.get("cluster_b")
+    index_a = (
+        available_clusters.index(default_a) if default_a in available_clusters else 0
+    )
 
     col1, col2 = st.columns(2)
     with col1:
-        cluster_a = st.selectbox("Cluster A", available_clusters, key="cluster_a")
+        cluster_a = st.selectbox(
+            "Cluster A",
+            available_clusters,
+            index=index_a,
+            key="cluster_a",
+            on_change=sync_to_url,
+        )
     with col2:
+        filtered_clusters = [c for c in available_clusters if c != cluster_a]
+        index_b = (
+            filtered_clusters.index(default_b) if default_b in filtered_clusters else 0
+        )
         cluster_b = st.selectbox(
             "Cluster B",
-            [c for c in available_clusters if c != cluster_a],
+            filtered_clusters,
+            index=index_b,
             key="cluster_b",
+            on_change=sync_to_url,
         )
 
     if cluster_a and cluster_b:
