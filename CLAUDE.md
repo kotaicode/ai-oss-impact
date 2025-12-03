@@ -33,14 +33,17 @@ src/
   metrics.py          # Statistical analysis functions (35+ functions)
   analytics/          # Dashboard analytics layer (UI-agnostic)
     data_service.py   # Data loading, caching, RepoData dataclass
-    repo_analytics.py # Single-repo analysis functions
-    cohort_analytics.py # Multi-repo/cluster aggregations
+    repo_analytics.py # Single-repo analysis functions (cached)
+    cohort_analytics.py # Multi-repo/cluster aggregations (cached)
     comparison.py     # Repo vs repo, cluster vs cluster comparisons
     derived_metrics.py # Computed metrics (merge rate, churn, etc.)
+    caching.py        # LRU cache utilities (@cohort_cached decorator)
 dashboard/
   app.py              # Streamlit entry point
   pages/              # Dashboard pages (overview, repo explorer, etc.)
   components/         # Reusable UI components (filters, charts, KPIs)
+.streamlit/
+  config.toml         # Theme colors, server settings
 notebooks/
   01_explore_single_repo.ipynb  # Phase 2 single-repo exploration
   02_cohort_overview.ipynb      # Phase 3 cohort validation
@@ -269,5 +272,28 @@ repo_data = load_repo_data(repo_id)
 summary = get_repo_summary(repo_data)
 
 # Compare repos
-comparison = compare_repos(repo_a, repo_b, metrics=["commits", "prs_merged"])
+comparison = compare_repos(repo_a, repo_b, metrics=("commits", "prs_merged"))  # tuple for caching
+```
+
+### Caching Architecture
+
+Two-layer caching strategy for performance:
+
+| Layer | Decorator | Use Case |
+|-------|-----------|----------|
+| Analytics (business logic) | `@lru_cache` | Single-repo functions (hashable RepoData) |
+| Analytics (cohort) | `@cohort_cached` | Functions taking dict[int, RepoData] |
+| Dashboard (UI/IO) | `@st.cache_data(ttl=3600)` | Page-level data loading |
+
+The `@cohort_cached` decorator converts unhashable dict arguments to hashable tuples:
+
+```python
+from src.analytics.caching import cohort_cached, clear_all_analytics_caches
+
+@cohort_cached(maxsize=16)
+def get_effect_size_matrix(cohort_data: dict[int, RepoData], breakpoint: str) -> pd.DataFrame:
+    ...
+
+# Clear all caches globally
+clear_all_analytics_caches()
 ```

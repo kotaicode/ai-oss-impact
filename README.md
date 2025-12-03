@@ -71,6 +71,24 @@ uv run python scripts/generate_summary.py
 uv run jupyter notebook notebooks/03_statistical_tests.ipynb
 ```
 
+### Interactive Dashboard
+
+```bash
+# Launch Streamlit dashboard
+uv run streamlit run dashboard/app.py
+# Opens at http://localhost:8501
+```
+
+The dashboard provides:
+- **Overview** - Cohort-level KPIs, effect size heatmap, top findings
+- **Repo Explorer** - Single repo deep-dive with time series and statistical tests
+- **Cluster Analysis** - Within/across cluster comparisons
+- **Statistical Analysis** - Full statistical exploration with configurable alpha
+- **AI Adoption** - AI mention tracking, rankings, correlations
+- **Data Model** - ERD diagram, table schemas, metric documentation
+
+Multiple breakpoint presets available (Copilot GA, GPT-4, Claude 3, etc.) with URL persistence for shareable views.
+
 ### Run Notebooks
 
 ```bash
@@ -96,6 +114,17 @@ src/
   graphql_collector.py # GitHub GraphQL API
   metrics.py           # Statistical analysis functions
   charts.py            # Plotly visualizations
+  analytics/           # Dashboard analytics layer
+    data_service.py    # Data loading and caching
+    repo_analytics.py  # Single-repo analysis
+    cohort_analytics.py # Multi-repo aggregations
+    comparison.py      # Repo/cluster comparisons
+    caching.py         # LRU cache utilities
+
+dashboard/
+  app.py               # Streamlit entry point
+  pages/               # Dashboard pages
+  components/          # Reusable UI components
 
 scripts/
   collect_all.py       # Two-sweep collection CLI
@@ -106,6 +135,9 @@ notebooks/
   01_explore_single_repo.ipynb  # Single repo exploration
   02_cohort_overview.ipynb      # Cohort validation
   03_statistical_tests.ipynb    # Statistical analysis
+
+.streamlit/
+  config.toml          # Theme and settings
 
 data/            # SQLite database (gitignored)
 repos/           # Git clones (gitignored)
