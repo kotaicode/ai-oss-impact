@@ -6,10 +6,12 @@ from src import metrics
 from src.config import PRIMARY_BREAKPOINT
 from src.result_models import PrePostMeans
 
+from .caching import cohort_cached
 from .data_service import RepoData
 from .repo_analytics import analyze_repo, get_repo_summary
 
 
+@cohort_cached(maxsize=8)
 def get_cohort_summary(cohort_data: dict[int, RepoData]) -> dict:
     """Calculate aggregate statistics across all repos.
 
@@ -59,6 +61,7 @@ def get_cohort_summary(cohort_data: dict[int, RepoData]) -> dict:
     }
 
 
+@cohort_cached(maxsize=8)
 def get_cluster_summaries(
     cohort_data: dict[int, RepoData],
 ) -> dict[str, dict]:
@@ -103,6 +106,7 @@ def get_cluster_summaries(
     return summaries
 
 
+@cohort_cached(maxsize=16)
 def get_effect_size_matrix(
     cohort_data: dict[int, RepoData],
     breakpoint: str = PRIMARY_BREAKPOINT,
@@ -134,6 +138,7 @@ def get_effect_size_matrix(
     return pd.DataFrame(results)
 
 
+@cohort_cached(maxsize=32)
 def get_significant_findings(
     cohort_data: dict[int, RepoData],
     alpha: float = 0.05,
@@ -171,6 +176,7 @@ def get_significant_findings(
     return findings
 
 
+@cohort_cached(maxsize=64)
 def aggregate_metric_by_cluster(
     cohort_data: dict[int, RepoData],
     metric: str,
@@ -240,6 +246,7 @@ def aggregate_metric_by_cluster(
     return pd.DataFrame(rows).sort_values("cluster")
 
 
+@cohort_cached(maxsize=16)
 def get_cohort_effect_sizes(
     cohort_data: dict[int, RepoData],
     breakpoint: str = PRIMARY_BREAKPOINT,
@@ -279,6 +286,7 @@ def get_cohort_effect_sizes(
     return results
 
 
+@cohort_cached(maxsize=16)
 def get_ai_adoption_summary(
     cohort_data: dict[int, RepoData],
     breakpoint: str = PRIMARY_BREAKPOINT,

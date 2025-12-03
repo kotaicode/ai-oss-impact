@@ -15,9 +15,9 @@ from src.analytics.repo_analytics import get_ai_mention_rate, get_correlation_wi
 from src.config import PRIMARY_BREAKPOINT
 
 
-@st.cache_data(ttl=600)
+@st.cache_data(ttl=3600)
 def load_data():
-    """Load cohort data with caching."""
+    """Load cohort data with caching (1 hour TTL for read-only data)."""
     return load_cohort_data()
 
 

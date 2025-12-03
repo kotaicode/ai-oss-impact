@@ -92,8 +92,7 @@ def load_repo_data(repo_id: int) -> RepoData | None:
     Returns:
         RepoData with all tables loaded, or None if not found
     """
-    repos_df = storage.get_all_repos_df()
-    repo_row = repos_df[repos_df["id"] == repo_id]
+    repo_row = storage.get_repo_by_id(repo_id)
     if repo_row.empty:
         return None
     return _create_repo_data(repo_row.iloc[0])
@@ -127,13 +126,8 @@ def load_cohort_data(
     Returns:
         Dict mapping repo_id to RepoData
     """
-    repos_df = storage.get_all_repos_df()
-
-    # Apply filters
-    if status_filter:
-        repos_df = repos_df[repos_df["collection_status"] == status_filter]
-    if cluster_filter:
-        repos_df = repos_df[repos_df["cluster"] == cluster_filter]
+    # Use SQL filtering instead of Python filtering
+    repos_df = storage.get_repos_filtered(status=status_filter, cluster=cluster_filter)
 
     result = {}
     for _, row in repos_df.iterrows():  # type: ignore[union-attr]
@@ -152,9 +146,8 @@ def get_available_repos(status_filter: str = "completed") -> pd.DataFrame:
     Returns:
         DataFrame with id, full_name, cluster, stars, language
     """
-    repos_df = storage.get_all_repos_df()
-    if status_filter:
-        repos_df = repos_df[repos_df["collection_status"] == status_filter]
+    # Use SQL filtering
+    repos_df = storage.get_repos_filtered(status=status_filter)
     result: pd.DataFrame = repos_df[
         ["id", "full_name", "cluster", "stars", "language"]
     ].copy()  # type: ignore[assignment]
@@ -163,10 +156,8 @@ def get_available_repos(status_filter: str = "completed") -> pd.DataFrame:
 
 def get_available_clusters() -> list[str]:
     """Get unique cluster names from completed repos."""
-    repos_df = storage.get_all_repos_df()
-    completed = repos_df[repos_df["collection_status"] == "completed"]
-    cluster_col: pd.Series = completed["cluster"]  # type: ignore[assignment]
-    return sorted(cluster_col.unique().tolist())
+    # Use SQL DISTINCT instead of loading all repos
+    return storage.get_distinct_clusters(status="completed")
 
 
 def get_all_clusters() -> list[str]:
@@ -203,5 +194,8 @@ def filter_by_date_range(
 
 
 def clear_cache() -> None:
-    """Clear the data loading cache."""
+    """Clear all data and analytics caches."""
+    from .caching import clear_all_analytics_caches
+
     load_repo_data.cache_clear()
+    clear_all_analytics_caches()

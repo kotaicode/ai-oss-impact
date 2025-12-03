@@ -47,33 +47,46 @@ def render_chart(
             unsafe_allow_html=True,
         )
 
-    # Download button
+    # Lazy PNG generation - only generate when user requests it
     if show_download:
-        png_bytes = generate_png_with_annotations(
-            fig,
-            caption=display_caption,
-            explanation=display_explanation,
-        )
+        unique_key = f"png_{chart_id or id(fig)}"
 
-        # Generate filename from chart title or ID
-        title = fig.layout.title.text if fig.layout.title else "chart"  # type: ignore[union-attr]
-        safe_title = "".join(c if c.isalnum() else "_" for c in str(title)[:30])
-        filename = f"{safe_title}_{datetime.now().strftime('%Y%m%d')}.png"
+        col1, col2 = st.columns([1, 1])
 
-        st.download_button(
-            label="📥 Download PNG",
-            data=png_bytes,
-            file_name=filename,
-            mime="image/png",
-            key=f"download_{chart_id or id(fig)}",
-        )
+        with col1:
+            if st.button("🖼️ Generate PNG", key=f"btn_{unique_key}"):
+                with st.spinner("Generating PNG..."):
+                    png_bytes = generate_png_with_annotations(
+                        fig,
+                        caption=display_caption,
+                        explanation=display_explanation,
+                    )
+                    if png_bytes is not None:
+                        st.session_state[unique_key] = png_bytes
+                    else:
+                        st.warning("PNG generation unavailable (Chrome not installed)")
+
+        with col2:
+            if unique_key in st.session_state:
+                # Generate filename from chart title or ID
+                title = fig.layout.title.text if fig.layout.title else "chart"  # type: ignore[union-attr]
+                safe_title = "".join(c if c.isalnum() else "_" for c in str(title)[:30])
+                filename = f"{safe_title}_{datetime.now().strftime('%Y%m%d')}.png"
+
+                st.download_button(
+                    label="📥 Download PNG",
+                    data=st.session_state[unique_key],
+                    file_name=filename,
+                    mime="image/png",
+                    key=f"download_{unique_key}",
+                )
 
 
 def generate_png_with_annotations(
     fig: go.Figure,
     caption: str | None = None,
     explanation: str | None = None,
-) -> bytes:
+) -> bytes | None:
     """Generate PNG with embedded caption, explanation, and copyright watermark.
 
     Args:
@@ -82,7 +95,7 @@ def generate_png_with_annotations(
         explanation: Explanation text
 
     Returns:
-        PNG bytes
+        PNG bytes, or None if export is unavailable (e.g., Chrome not installed)
     """
     config = PNG_EXPORT_CONFIG
 
@@ -162,14 +175,17 @@ def generate_png_with_annotations(
     export_fig.update_layout(margin={"b": new_bottom, "l": 80, "r": 80, "t": 80})
 
     # Export to PNG bytes
-    png_bytes = export_fig.to_image(
-        format="png",
-        width=config.get("width", 1200),
-        height=config.get("height", 800) + text_height,
-        scale=config.get("scale", 2),
-    )
-
-    return png_bytes
+    try:
+        png_bytes = export_fig.to_image(
+            format="png",
+            width=config.get("width", 1200),
+            height=config.get("height", 800) + text_height,
+            scale=config.get("scale", 2),
+        )
+        return png_bytes
+    except RuntimeError:
+        # Kaleido requires Chrome - gracefully degrade when not available
+        return None
 
 
 def add_breakpoint_line(

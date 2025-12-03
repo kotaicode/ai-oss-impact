@@ -14,9 +14,9 @@ from src.analytics import (
 from src.config import PRIMARY_BREAKPOINT
 
 
-@st.cache_data(ttl=600)
+@st.cache_data(ttl=3600)
 def load_data(cluster: str | None = None):
-    """Load cohort data with caching."""
+    """Load cohort data with caching (1 hour TTL for read-only data)."""
     return load_cohort_data(cluster_filter=cluster)
 
 

@@ -120,6 +120,12 @@ CREATE TABLE IF NOT EXISTS collection_progress (
 
 CREATE INDEX IF NOT EXISTS idx_collection_progress_repo ON collection_progress(repo_id);
 
+-- Indexes for frequently-filtered columns
+CREATE INDEX IF NOT EXISTS idx_repos_collection_status ON repos(collection_status);
+CREATE INDEX IF NOT EXISTS idx_repos_cluster ON repos(cluster);
+CREATE INDEX IF NOT EXISTS idx_repos_status_cluster ON repos(collection_status, cluster);
+CREATE INDEX IF NOT EXISTS idx_releases_repo_published ON releases(repo_id, published_at);
+
 CREATE TABLE IF NOT EXISTS repo_clones (
     repo_id INTEGER PRIMARY KEY,
     repo_path TEXT NOT NULL,
@@ -217,6 +223,60 @@ def get_repo_id(full_name: str) -> int | None:
         cursor = conn.execute("SELECT id FROM repos WHERE full_name = ?", (full_name,))
         row = cursor.fetchone()
         return row[0] if row else None
+
+
+def get_repo_by_id(repo_id: int) -> pd.DataFrame:
+    """Get single repository by ID."""
+    with get_connection() as conn:
+        return pd.read_sql_query(
+            "SELECT * FROM repos WHERE id = ?", conn, params=[repo_id]
+        )
+
+
+def get_repos_filtered(
+    status: str | None = None,
+    cluster: str | None = None,
+) -> pd.DataFrame:
+    """Get repositories with SQL filtering.
+
+    Args:
+        status: Filter by collection_status (e.g., 'completed')
+        cluster: Filter by cluster name
+
+    Returns:
+        DataFrame of matching repositories
+    """
+    query = "SELECT * FROM repos WHERE 1=1"
+    params: list[str] = []
+
+    if status:
+        query += " AND collection_status = ?"
+        params.append(status)
+    if cluster:
+        query += " AND cluster = ?"
+        params.append(cluster)
+
+    query += " ORDER BY full_name"
+
+    with get_connection() as conn:
+        return pd.read_sql_query(query, conn, params=params)
+
+
+def get_distinct_clusters(status: str = "completed") -> list[str]:
+    """Get unique cluster names from repos with given status.
+
+    Args:
+        status: Filter repos by collection_status
+
+    Returns:
+        Sorted list of unique cluster names
+    """
+    with get_connection() as conn:
+        cursor = conn.execute(
+            "SELECT DISTINCT cluster FROM repos WHERE collection_status = ? ORDER BY cluster",
+            (status,),
+        )
+        return [row[0] for row in cursor.fetchall()]
 
 
 def get_collection_status(repo_id: int) -> dict:

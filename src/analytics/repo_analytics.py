@@ -1,6 +1,7 @@
 """Single repository analytics functions."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import pandas as pd
 
@@ -8,6 +9,7 @@ from src import metrics
 from src.config import PRIMARY_BREAKPOINT
 from src.result_models import PrePostMeans, SeasonalityResult
 
+from .caching import register_cache
 from .data_service import RepoData
 
 
@@ -29,6 +31,7 @@ class RepoSummary:
     pre_post_comparison: dict
 
 
+@lru_cache(maxsize=128)
 def get_repo_summary(
     repo_data: RepoData,
     breakpoint: str = PRIMARY_BREAKPOINT,
@@ -86,6 +89,10 @@ def get_repo_summary(
     )
 
 
+register_cache(get_repo_summary)
+
+
+@lru_cache(maxsize=128)
 def analyze_repo(
     repo_data: RepoData,
     breakpoint: str = PRIMARY_BREAKPOINT,
@@ -109,6 +116,10 @@ def analyze_repo(
     )
 
 
+register_cache(analyze_repo)
+
+
+@lru_cache(maxsize=256)
 def get_metric_time_series(
     repo_data: RepoData,
     metric: str,
@@ -183,6 +194,10 @@ def get_metric_time_series(
     return sorted_result
 
 
+register_cache(get_metric_time_series)
+
+
+@lru_cache(maxsize=512)
 def get_pre_post_delta(
     repo_data: RepoData,
     metric: str,
@@ -205,6 +220,10 @@ def get_pre_post_delta(
     return metrics.calculate_pre_post_means(ts, "value", breakpoint)
 
 
+register_cache(get_pre_post_delta)
+
+
+@lru_cache(maxsize=64)
 def get_ai_mention_rate(repo_data: RepoData) -> pd.DataFrame:
     """Get AI mention rate time series.
 
@@ -220,6 +239,9 @@ def get_ai_mention_rate(repo_data: RepoData) -> pd.DataFrame:
         )
 
     return metrics.calculate_ai_mention_rate(repo_data.commits, repo_data.prs)
+
+
+register_cache(get_ai_mention_rate)
 
 
 def get_contributor_growth(repo_data: RepoData) -> pd.DataFrame:

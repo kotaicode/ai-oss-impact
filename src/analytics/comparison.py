@@ -1,17 +1,21 @@
 """Comparison analytics for repo vs repo, cluster vs cluster."""
 
+from functools import lru_cache
+
 import pandas as pd
 
 from src.config import PRIMARY_BREAKPOINT
 
+from .caching import cohort_cached, register_cache
 from .data_service import RepoData
 from .repo_analytics import analyze_repo, get_metric_time_series, get_pre_post_delta
 
 
+@lru_cache(maxsize=64)
 def compare_repos(
     repo_a: RepoData,
     repo_b: RepoData,
-    metrics: list[str] | None = None,
+    metrics: tuple[str, ...] | None = None,
     breakpoint: str = PRIMARY_BREAKPOINT,
 ) -> dict:
     """Compare two repositories on selected metrics.
@@ -19,13 +23,14 @@ def compare_repos(
     Args:
         repo_a: First repository data
         repo_b: Second repository data
-        metrics: List of metrics to compare (None for all available)
+        metrics: Tuple of metrics to compare (None for all available).
+                 Use tuple instead of list for hashability with caching.
         breakpoint: YYYY-MM format breakpoint
 
     Returns:
         Dict with entity names and metric comparisons
     """
-    all_metrics = [
+    all_metrics = (
         "commit_count",
         "unique_authors",
         "prs_opened",
@@ -36,7 +41,7 @@ def compare_repos(
         "issue_close_time",
         "releases",
         "days_since_release",
-    ]
+    )
 
     if metrics is None:
         metrics = all_metrics
@@ -71,6 +76,10 @@ def compare_repos(
     return result
 
 
+register_cache(compare_repos)
+
+
+@cohort_cached(maxsize=32)
 def compare_clusters(
     cohort_data: dict[int, RepoData],
     cluster_a: str,
@@ -134,6 +143,7 @@ def compare_clusters(
     }
 
 
+@cohort_cached(maxsize=64)
 def rank_repos_by_metric(
     cohort_data: dict[int, RepoData],
     metric: str,
@@ -187,6 +197,7 @@ def rank_repos_by_metric(
     return df
 
 
+@cohort_cached(maxsize=64)
 def rank_repos_by_effect_size(
     cohort_data: dict[int, RepoData],
     metric: str,
