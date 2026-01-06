@@ -9,6 +9,7 @@ from dashboard.components.charts import (
     create_scatter_chart,
     render_chart,
 )
+from dashboard.components.export import csv_download_button, permalink_display
 from dashboard.components.filters import (
     alpha_selector,
     metric_selector,
@@ -112,6 +113,18 @@ def render_effect_sizes(
         summary_df = pd.DataFrame(summary_data)
         st.dataframe(summary_df, use_container_width=True, hide_index=True)
 
+        # Export options
+        col1, col2 = st.columns([1, 3])
+        with col1:
+            csv_download_button(
+                summary_df,
+                filename="effect_size_summary",
+                label="Export Summary",
+                key="effect_summary_csv",
+            )
+        with col2:
+            permalink_display(label="Share this view", key="effect_summary_link")
+
     # Effect size matrix heatmap
     st.subheader("Effect Size Heatmap")
     st.markdown(
@@ -172,6 +185,14 @@ def render_effect_sizes(
         )
 
         st.dataframe(ranking_display, use_container_width=True, hide_index=True)
+
+        # Export
+        csv_download_button(
+            ranking_display,
+            filename=f"rankings_{metric}",
+            label="Export Rankings",
+            key="rankings_csv",
+        )
 
 
 def render_significant_findings(
@@ -234,6 +255,18 @@ def render_significant_findings(
             "% Change",
         ]
     st.dataframe(display_df, use_container_width=True, hide_index=True)
+
+    # Export options
+    col1, col2 = st.columns([1, 3])
+    with col1:
+        csv_download_button(
+            display_df,
+            filename=f"significant_findings_alpha{alpha}",
+            label="Export Findings",
+            key="findings_csv",
+        )
+    with col2:
+        permalink_display(label="Share this view", key="findings_link")
 
 
 def render_distributions(

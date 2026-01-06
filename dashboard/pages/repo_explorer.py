@@ -8,6 +8,7 @@ from dashboard.components.charts import (
     create_time_series_chart,
     render_chart,
 )
+from dashboard.components.export import csv_download_button, permalink_display
 from dashboard.components.filters import (
     cluster_multiselect,
     metric_selector,
@@ -140,6 +141,9 @@ def render_single_repo(repo_id: int, breakpoint: str, metric: str) -> None:
                 f"{effect:.3f}" if effect else "N/A",
             )
 
+    # Permalink for this repo view
+    permalink_display(label="Share this repo view", key="single_repo_link")
+
     # Additional insights
     st.markdown("---")
     col1, col2 = st.columns(2)
@@ -221,6 +225,18 @@ def render_comparison(repo_ids: list[int], breakpoint: str, metric: str) -> None
 
     summary_df = pd.DataFrame(summary_rows)
     st.dataframe(summary_df, use_container_width=True, hide_index=True)
+
+    # Export options
+    col1, col2 = st.columns([1, 3])
+    with col1:
+        csv_download_button(
+            summary_df,
+            filename=f"repo_comparison_{metric}",
+            label="Export Comparison",
+            key="comparison_csv",
+        )
+    with col2:
+        permalink_display(label="Share this view", key="comparison_link")
 
     st.markdown("---")
 

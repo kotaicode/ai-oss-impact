@@ -9,6 +9,7 @@ from dashboard.components.charts import (
     create_multi_line_chart,
     render_chart,
 )
+from dashboard.components.export import csv_download_button, permalink_display
 from src.analytics import load_cohort_data
 from src.analytics.cohort_analytics import get_ai_adoption_summary
 from src.analytics.repo_analytics import get_ai_mention_rate, get_correlation_with_ai
@@ -147,6 +148,18 @@ def render_rankings(adoption_df: pd.DataFrame) -> None:
     ]
     st.dataframe(display_df, use_container_width=True, hide_index=True)
 
+    # Export options
+    col1, col2 = st.columns([1, 3])
+    with col1:
+        csv_download_button(
+            display_df,
+            filename="ai_adoption_rankings",
+            label="Export Rankings",
+            key="ai_rankings_csv",
+        )
+    with col2:
+        permalink_display(label="Share this view", key="ai_rankings_link")
+
 
 def render_time_series(cohort_data: dict, breakpoint: str) -> None:
     """Render AI mention time series."""
@@ -256,6 +269,12 @@ def render_correlations(cohort_data: dict) -> None:
     with col1:
         st.markdown("**Average Correlations**")
         st.dataframe(avg_corr.round(4), use_container_width=True, hide_index=True)
+        csv_download_button(
+            avg_corr.round(4),
+            filename="ai_correlations_summary",
+            label="Export Correlations",
+            key="ai_corr_csv",
+        )
 
     with col2:
         fig = create_bar_chart(
