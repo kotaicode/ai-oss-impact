@@ -3,6 +3,7 @@ name = "ai-oss-impact"
 version = "0.1.0"
 description = "Measuring AI's impact on open source development patterns"
 readme = "README.md"
+license = "AGPL-3.0-or-later"
 requires-python = ">=3.13"
 dependencies = [
     "pygithub>=2.1.1",
