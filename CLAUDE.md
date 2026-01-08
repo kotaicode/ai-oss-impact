@@ -96,7 +96,7 @@ uv run pytest
 ## Key Concepts
 
 - **Primary breakpoint**: 2022-10 (Copilot GA + ChatGPT launch)
-- **Analysis window**: 2020-01 to 2025-10
+- **Analysis window**: 2020-01 to 2025-12
 - **Monthly aggregation**: All metrics stored at month granularity (YYYY-MM)
 - **AI keywords**: defined in `src/config.py` - copilot, chatgpt, gpt-4, claude, cursor, etc.
 
