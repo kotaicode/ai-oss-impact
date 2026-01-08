@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS repos (
     created_at DATETIME NOT NULL,
     collected_at DATETIME NOT NULL,
     collection_status TEXT DEFAULT 'pending',
-    last_error TEXT
+    last_error TEXT,
+    last_api_collected_at DATETIME
 );
 
 CREATE TABLE IF NOT EXISTS commits_monthly (
@@ -179,6 +180,14 @@ def _migrate_add_cursor_column(conn: sqlite3.Connection) -> None:
         pass  # Column already exists
 
 
+def _migrate_add_api_collected_at_column(conn: sqlite3.Connection) -> None:
+    """Add last_api_collected_at column to repos table for stale detection."""
+    try:
+        conn.execute("ALTER TABLE repos ADD COLUMN last_api_collected_at DATETIME")
+    except sqlite3.OperationalError:
+        pass  # Column already exists
+
+
 def init_db() -> None:
     """Initialize database schema."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -186,6 +195,7 @@ def init_db() -> None:
         conn.executescript(SCHEMA)
         _migrate_add_status_columns(conn)
         _migrate_add_cursor_column(conn)
+        _migrate_add_api_collected_at_column(conn)
         conn.commit()
 
 
@@ -608,6 +618,12 @@ def update_repo_status(repo_id: int, status: str, error: str | None = None) -> N
                 "UPDATE repos SET collection_status = ?, last_error = ? WHERE id = ?",
                 (status, error, repo_id),
             )
+        elif status == "completed":
+            conn.execute(
+                """UPDATE repos SET collection_status = ?, last_error = NULL,
+                   last_api_collected_at = ? WHERE id = ?""",
+                (status, datetime.now().isoformat(), repo_id),
+            )
         else:
             conn.execute(
                 "UPDATE repos SET collection_status = ?, last_error = NULL WHERE id = ?",
@@ -699,6 +715,54 @@ def get_repos_needing_api(repos_filter: list[str] | None = None) -> list[dict]:
                 WHERE collection_status = 'git_complete'
                 ORDER BY full_name
                 """
+            )
+        return [dict(row) for row in cursor.fetchall()]
+
+
+def get_stale_repos(
+    stale_days: int, repos_filter: list[str] | None = None
+) -> list[dict]:
+    """Get repos that need API re-collection because they're stale.
+
+    Returns repos where:
+    - status is 'completed' AND last_api_collected_at is NULL, OR
+    - status is 'completed' AND last_api_collected_at is older than stale_days
+
+    Args:
+        stale_days: Number of days after which a repo is considered stale
+        repos_filter: Optional list of repo names to filter by
+
+    Returns:
+        List of repo dicts with id, full_name, cluster, last_api_collected_at
+    """
+    from datetime import timedelta
+
+    cutoff = (datetime.now() - timedelta(days=stale_days)).isoformat()
+
+    with get_connection() as conn:
+        if repos_filter:
+            placeholders = ",".join("?" * len(repos_filter))
+            cursor = conn.execute(
+                f"""
+                SELECT id, full_name, cluster, last_api_collected_at
+                FROM repos
+                WHERE collection_status = 'completed'
+                AND full_name IN ({placeholders})
+                AND (last_api_collected_at IS NULL OR last_api_collected_at < ?)
+                ORDER BY full_name
+                """,
+                (*repos_filter, cutoff),
+            )
+        else:
+            cursor = conn.execute(
+                """
+                SELECT id, full_name, cluster, last_api_collected_at
+                FROM repos
+                WHERE collection_status = 'completed'
+                AND (last_api_collected_at IS NULL OR last_api_collected_at < ?)
+                ORDER BY full_name
+                """,
+                (cutoff,),
             )
         return [dict(row) for row in cursor.fetchall()]
 

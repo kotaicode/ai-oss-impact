@@ -70,9 +70,10 @@ uv run python scripts/collect_all.py --sweep api   # Slow: fetch PRs/issues via 
 uv run python scripts/collect_all.py --sweep all   # Both sweeps (default)
 
 # Other collection options
-uv run python scripts/collect_all.py --dry-run        # Preview repos
-uv run python scripts/collect_all.py --force-refresh  # Re-fetch all
-uv run python scripts/collect_all.py --repo owner/repo  # Collect specific repo
+uv run python scripts/collect_all.py --dry-run           # Preview repos
+uv run python scripts/collect_all.py --force-refresh     # Re-fetch all data
+uv run python scripts/collect_all.py --repo owner/repo   # Collect specific repo
+uv run python scripts/collect_all.py --stale-days 30     # Re-collect repos not updated in 30 days
 
 # Data validation
 uv run python scripts/validate_data.py           # Run all checks
@@ -109,6 +110,7 @@ All monthly tables have `repo_id` FK and `month` (YYYY-MM format).
 The `repos` table tracks collection status:
 - `collection_status`: pending | git_in_progress | git_complete | api_in_progress | completed | failed
 - `last_error`: Error message for failed collections
+- `last_api_collected_at`: Timestamp of last successful API sweep (for stale detection)
 
 ### Two-Sweep Collection Flow
 
@@ -177,6 +179,7 @@ Optional overrides in `.env.local`:
 - Git clones cached in `repos/` directory
 - Default `max_age_days=7` - clones updated if older
 - SQLite data cached with `collected_at` timestamp
+- API data tracked with `last_api_collected_at` - use `--stale-days N` to re-collect
 - `force_refresh=True` bypasses cache entirely
 
 ### Monitoring

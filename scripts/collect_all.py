@@ -2,7 +2,7 @@
 """Collect data for all repositories in the cohort.
 
 Usage:
-    uv run python scripts/collect_all.py [--sweep git|api|all] [--repo REPO] [--force-refresh] [--dry-run]
+    uv run python scripts/collect_all.py [--sweep git|api|all] [--repo REPO] [--force-refresh] [--stale-days N] [--dry-run]
 
 Examples:
     # Collect all repos (both sweeps)
@@ -16,6 +16,9 @@ Examples:
 
     # Force re-collect a specific repo
     uv run python scripts/collect_all.py --repo pandas-dev/pandas --force-refresh
+
+    # Re-collect repos not updated in 30 days
+    uv run python scripts/collect_all.py --sweep api --stale-days 30
 
 Sweep modes:
     git  - Clone repos and extract commits/releases (fast, minimal API)
@@ -72,20 +75,38 @@ def run_git_sweep(repos: list[str], force_refresh: bool) -> dict:
     return results
 
 
-def run_api_sweep(repos: list[str], force_refresh: bool) -> dict:
+def run_api_sweep(
+    repos: list[str], force_refresh: bool, stale_days: int | None = None
+) -> dict:
     """Run API sweep: fetch PRs and issues for repos with git data."""
     # Get repos that need API collection
     if force_refresh:
         # If force refresh, use the provided repos list
         repos_to_process = repos
     else:
-        # Only process repos with git_complete status
+        # Get repos with git_complete status (never API-collected)
         git_complete_repos = storage.get_repos_needing_api(repos)
         repos_to_process = [r["full_name"] for r in git_complete_repos]
 
+        # Also include stale repos if --stale-days is specified
+        if stale_days is not None:
+            stale_repos = storage.get_stale_repos(stale_days, repos)
+            stale_names = [r["full_name"] for r in stale_repos]
+            # Merge without duplicates, preserving order
+            for name in stale_names:
+                if name not in repos_to_process:
+                    repos_to_process.append(name)
+            if stale_repos:
+                print(
+                    f"\nIncluding {len(stale_repos)} stale repos (>{stale_days} days old)"
+                )
+
         if not repos_to_process:
             print("\nNo repos need API collection (none in git_complete status)")
-            print("Run with --sweep git first, or use --force-refresh")
+            if stale_days is None:
+                print("Run with --sweep git first, --stale-days N, or --force-refresh")
+            else:
+                print(f"No stale repos found (all collected within {stale_days} days)")
             return {"completed": [], "failed": [], "skipped": repos}
 
     results = {"completed": [], "failed": []}
@@ -134,6 +155,12 @@ def main() -> int:
         type=str,
         help="Specific repo to collect (e.g., microsoft/typescript). Overrides COLLECT_REPOS.",
     )
+    parser.add_argument(
+        "--stale-days",
+        type=int,
+        default=None,
+        help="Re-collect completed repos not updated in N days (API sweep only)",
+    )
     args = parser.parse_args()
 
     # Determine repos to process
@@ -152,6 +179,8 @@ def main() -> int:
     print(f"  Repos: {len(repos)}")
     print(f"  Sweep: {args.sweep}")
     print(f"  Force refresh: {args.force_refresh}")
+    if args.stale_days is not None:
+        print(f"  Stale days: {args.stale_days}")
 
     if args.dry_run:
         print("\nDry run - repos to collect:")
@@ -188,7 +217,7 @@ def main() -> int:
         print("\n" + "=" * 50)
         print("API SWEEP - Fetching PRs and issues")
         print("=" * 50)
-        all_results["api"] = run_api_sweep(repos, args.force_refresh)
+        all_results["api"] = run_api_sweep(repos, args.force_refresh, args.stale_days)
 
     # Summary
     elapsed = (datetime.now() - start_time).total_seconds()
