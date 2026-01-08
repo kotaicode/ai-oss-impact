@@ -208,8 +208,8 @@ def main() -> None:
 
         **Repos Analyzed**: 21 across 9 clusters
 
-        [GitHub](https://github.com/sillyfellow/ai-oss-impact) ·
-        [Report Issue](https://github.com/sillyfellow/ai-oss-impact/issues)
+        [GitHub](https://github.com/kotaicode/ai-oss-impact) ·
+        [Report Issue](https://github.com/kotaicode/ai-oss-impact/issues)
         """
     )
     st.sidebar.markdown(

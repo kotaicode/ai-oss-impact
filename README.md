@@ -2,6 +2,12 @@
 
 Measuring observable changes in open source software development patterns before and after widespread AI-assisted coding adoption (Oct 2022 - present).
 
+## Live Resources
+
+- **Interactive Dashboard**: https://ai-oss-impact-study.kotaicode.solutions
+- **Dataset (Zenodo)**: https://doi.org/10.5281/zenodo.18185048
+- **Paper (arXiv)**: Link pending
+
 ## Overview
 
 This project collects GitHub data from 21 major open source repositories to analyze trends in:
@@ -28,7 +34,7 @@ This project collects GitHub data from 21 major open source repositories to anal
 
 ```bash
 # Clone repository
-git clone https://github.com/sillyfellow/ai-oss-impact.git
+git clone https://github.com/kotaicode/ai-oss-impact.git
 cd ai-oss-impact
 
 # Install dependencies
