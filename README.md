@@ -229,4 +229,5 @@ uv run pytest
 
 ## License
 
-MIT
+- **Code:** AGPL-3.0-or-later
+- **Data:** CC-BY 4.0
