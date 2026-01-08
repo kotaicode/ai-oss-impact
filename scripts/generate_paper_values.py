@@ -292,7 +292,7 @@ def generate_values(breakpoint: str) -> OrderedDict:
     # ==========================================================================
     # ZENODO DOI (item 40)
     # ==========================================================================
-    values["40. Zenodo DOI"] = "[Upload to Zenodo first]"
+    values["40. Zenodo DOI"] = "10.5281/zenodo.18185048"
 
     return values
 
