@@ -30,7 +30,7 @@ class Settings(BaseSettings):
 
 # Defaults
 _DEFAULT_TEST_REPO = "fastapi/fastapi"
-_DEFAULT_DATE_RANGE = ("2020-01", "2025-10")
+_DEFAULT_DATE_RANGE = ("2020-01", "2025-12")
 
 # Load settings and apply overrides
 _settings = Settings()  # type: ignore[call-arg]
