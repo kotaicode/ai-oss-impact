@@ -1,5 +1,5 @@
 {
-  "generated_at": "2025-12-01T23:07:22.782091",
+  "generated_at": "2026-01-06T10:29:47.836903",
   "breakpoint": "2022-10",
   "cohort": {
     "total_repos": 21,
@@ -47,31 +47,31 @@
     }
   },
   "statistical_analysis": {
-    "significant_findings": 143,
+    "significant_findings": 151,
     "alpha": 0.05,
     "top_findings": [
       {
         "repo": "rust",
         "metric": "issue_close_time",
-        "effect_size": -3.7737,
+        "effect_size": -3.7222,
         "p_value": 0.0,
-        "pct_change": -70.6,
+        "pct_change": -69.4,
         "interpretation": "large decrease"
       },
       {
         "repo": "typescript",
         "metric": "issue_close_time",
-        "effect_size": -3.3972,
+        "effect_size": -3.2144,
         "p_value": 0.0,
-        "pct_change": -74.6,
+        "pct_change": -69.1,
         "interpretation": "large decrease"
       },
       {
         "repo": "pandas",
         "metric": "issue_close_time",
-        "effect_size": -2.3045,
+        "effect_size": -2.2778,
         "p_value": 0.0,
-        "pct_change": -54.1,
+        "pct_change": -53.0,
         "interpretation": "large decrease"
       },
       {
@@ -83,33 +83,33 @@
         "interpretation": "large increase"
       },
       {
-        "repo": "lodash",
-        "metric": "issue_close_time",
-        "effect_size": -1.8684,
+        "repo": "rust",
+        "metric": "prs_merged",
+        "effect_size": 1.8513,
         "p_value": 0.0,
-        "pct_change": -59.3,
-        "interpretation": "large decrease"
+        "pct_change": 27.1,
+        "interpretation": "large increase"
       }
     ]
   },
   "effect_sizes": [
     {
       "metric": "commits",
-      "mean_effect": -0.10611904761904761,
+      "mean_effect": -0.10592857142857143,
       "median_effect": -0.2367,
       "large_effects": 5,
       "interpretation": "negligible decrease"
     },
     {
       "metric": "unique_authors",
-      "mean_effect": -0.10704285714285712,
+      "mean_effect": -0.1066047619047619,
       "median_effect": -0.1981,
       "large_effects": 3,
       "interpretation": "negligible decrease"
     },
     {
       "metric": "lines_added",
-      "mean_effect": 0.029071428571428578,
+      "mean_effect": 0.029190476190476194,
       "median_effect": -0.0352,
       "large_effects": 0,
       "interpretation": "negligible increase"
@@ -122,23 +122,30 @@
       "interpretation": "negligible increase"
     },
     {
+      "metric": "lines_per_commit",
+      "mean_effect": 0.08057142857142856,
+      "median_effect": 0.1646,
+      "large_effects": 0,
+      "interpretation": "negligible increase"
+    },
+    {
       "metric": "prs_opened",
-      "mean_effect": 0.06664285714285714,
+      "mean_effect": 0.06582857142857142,
       "median_effect": -0.0475,
       "large_effects": 6,
       "interpretation": "negligible increase"
     },
     {
       "metric": "prs_merged",
-      "mean_effect": -0.06837142857142857,
-      "median_effect": -0.0885,
-      "large_effects": 7,
+      "mean_effect": -0.08944761904761905,
+      "median_effect": -0.0778,
+      "large_effects": 6,
       "interpretation": "negligible decrease"
     },
     {
       "metric": "pr_merge_time",
-      "mean_effect": -0.111405,
-      "median_effect": -0.14785,
+      "mean_effect": -0.091615,
+      "median_effect": -0.1372,
       "large_effects": 2,
       "interpretation": "negligible decrease"
     },
@@ -158,29 +165,29 @@
     },
     {
       "metric": "issues_opened",
-      "mean_effect": -0.7385,
+      "mean_effect": -0.7386600000000001,
       "median_effect": -0.7519,
       "large_effects": 10,
       "interpretation": "medium decrease"
     },
     {
       "metric": "issues_closed",
-      "mean_effect": -0.7106049999999999,
-      "median_effect": -0.7568,
+      "mean_effect": -0.7035099999999999,
+      "median_effect": -0.7539,
       "large_effects": 10,
       "interpretation": "medium decrease"
     },
     {
       "metric": "issue_close_time",
-      "mean_effect": -1.1241800000000002,
-      "median_effect": -0.8362,
+      "mean_effect": -1.0483149999999999,
+      "median_effect": -0.81365,
       "large_effects": 11,
       "interpretation": "large decrease"
     }
   ],
   "ai_mentions": {
-    "total_mentions": 3434,
-    "avg_post_rate": 0.6902187902187902,
+    "total_mentions": 3433,
+    "avg_post_rate": 0.6902574002574001,
     "repos_with_increase": 19
   },
   "seasonality": {
@@ -188,7 +195,7 @@
     "total_repos": 21
   },
   "key_insights": [
-    "Issue close time decreased significantly (effect: -1.12), suggesting faster issue resolution.",
+    "Issue close time decreased significantly (effect: -1.05), suggesting faster issue resolution.",
     "19/21 repos show increased AI-related mentions after Oct 2022.",
     "Low seasonality detected (3/21 repos), suggesting pre/post comparisons are not confounded by seasonal patterns."
   ]
