@@ -41,7 +41,7 @@ DATE_RANGE = (
 )
 
 # Primary breakpoint for before/after analysis
-PRIMARY_BREAKPOINT = "2022-10"
+PRIMARY_BREAKPOINT = "2022-11"
 
 # Breakpoint presets for dashboard comparison
 BREAKPOINT_PRESETS = {
