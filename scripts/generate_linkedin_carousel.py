@@ -4,6 +4,7 @@
 Usage:
     uv run python scripts/generate_linkedin_carousel.py
     uv run python scripts/generate_linkedin_carousel.py --output-dir content/linkedin/carousel
+    uv run python scripts/generate_linkedin_carousel.py --breakpoint 2023-03
 
 Requires: kaleido (for PNG export)
 """
@@ -15,6 +16,11 @@ from pathlib import Path
 
 import plotly.graph_objects as go
 from PIL import Image
+
+# Add project root to path for imports
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from src.config import BREAKPOINT_PRESETS, CLUSTER_MAP, PRIMARY_BREAKPOINT
 
 # Slide dimensions (LinkedIn portrait carousel)
 WIDTH = 1080
@@ -35,6 +41,150 @@ FOOTER_SIZE = 24
 
 # Footer text
 FOOTER_TEXT = "AI OSS Impact Study | KotaiCode"
+
+
+def get_breakpoint_name(breakpoint: str) -> str:
+    """Get human-readable name for a breakpoint."""
+    for preset in BREAKPOINT_PRESETS.values():
+        if preset["date"] == breakpoint:
+            return preset["name"]
+    return breakpoint
+
+
+def generate_findings_for_breakpoint(breakpoint: str) -> dict:
+    """Generate findings summary for a specific breakpoint.
+
+    This regenerates the analysis with the specified breakpoint date.
+    """
+    import numpy as np
+
+    from src import metrics, storage
+
+    print(f"Generating findings for breakpoint: {breakpoint}...", file=sys.stderr)
+
+    storage.init_db()
+    repos_df = storage.get_all_repos_df()
+    completed = repos_df[repos_df["collection_status"] == "completed"]
+
+    if len(completed) == 0:
+        print("No completed repos found.", file=sys.stderr)
+        return {}
+
+    repo_names = dict(zip(completed["id"], completed["full_name"], strict=False))
+
+    # Load all data
+    all_commits = {}
+    all_prs = {}
+    all_issues = {}
+
+    for repo_id in repo_names:
+        all_commits[repo_id] = storage.get_commits_df(repo_id)
+        all_prs[repo_id] = storage.get_prs_df(repo_id)
+        all_issues[repo_id] = storage.get_issues_df(repo_id)
+
+    # Run analysis with specified breakpoint
+    all_results = []
+    for repo_id in repo_names:
+        result = metrics.run_full_analysis(
+            repo_id=repo_id,
+            commits_df=all_commits[repo_id],
+            prs_df=all_prs[repo_id],
+            issues_df=all_issues.get(repo_id),
+            breakpoint=breakpoint,
+        )
+        all_results.append(result)
+
+    cohort_df = metrics.aggregate_cohort_results(all_results)
+    significant = metrics.summarize_significant_findings(cohort_df, alpha=0.05)
+
+    # Effect size summary
+    effect_cols = [c for c in cohort_df.columns if c.endswith("_effect_size")]
+    effect_summary = []
+    for col in effect_cols:
+        metric = col.replace("_effect_size", "")
+        values = cohort_df[col].dropna()
+        if len(values) > 0:
+            effect_summary.append(
+                {
+                    "metric": metric,
+                    "mean_effect": float(values.mean()),
+                    "median_effect": float(values.median()),
+                    "large_effects": int((values.abs() >= 0.8).sum()),
+                    "interpretation": metrics.interpret_cohens_d(float(values.mean())),
+                }
+            )
+
+    # AI mention analysis
+    ai_data = []
+    for repo_id, repo_name in repo_names.items():
+        ai_df = metrics.calculate_ai_mention_rate(
+            all_commits[repo_id], all_prs[repo_id]
+        )
+        pre_ai = ai_df[ai_df["month"] < breakpoint]["ai_mention_rate"]
+        post_ai = ai_df[ai_df["month"] >= breakpoint]["ai_mention_rate"]
+
+        ai_data.append(
+            {
+                "repo": repo_name.split("/")[1],
+                "pre_ai_rate": float(pre_ai.mean()) if len(pre_ai) > 0 else 0,
+                "post_ai_rate": float(post_ai.mean()) if len(post_ai) > 0 else 0,
+                "total_ai_mentions": int(ai_df["ai_mentions"].sum()),
+            }
+        )
+
+    # Build summary
+    import pandas as pd
+
+    summary = {
+        "breakpoint": breakpoint,
+        "cohort": {
+            "total_repos": len(repo_names),
+            "clusters": len(set(CLUSTER_MAP.values())),
+        },
+        "statistical_analysis": {
+            "significant_findings": len(significant) if not significant.empty else 0,
+            "alpha": 0.05,
+            "top_findings": [],
+        },
+        "effect_sizes": effect_summary,
+        "ai_mentions": {
+            "total_mentions": sum(d["total_ai_mentions"] for d in ai_data),
+            "avg_post_rate": float(np.mean([d["post_ai_rate"] for d in ai_data])),
+            "repos_with_increase": sum(
+                1 for d in ai_data if d["post_ai_rate"] > d["pre_ai_rate"]
+            ),
+        },
+    }
+
+    # Top findings
+    if not significant.empty:
+        significant["repo"] = significant["repo_id"].map(repo_names)
+        significant["abs_effect"] = significant["effect_size"].abs()
+        top_5 = significant.nlargest(5, "abs_effect")
+
+        for _, row in top_5.iterrows():
+            repo_val = row["repo"]
+            repo_short = (
+                str(repo_val).split("/")[1] if pd.notna(repo_val) else "unknown"
+            )
+            summary["statistical_analysis"]["top_findings"].append(
+                {
+                    "repo": repo_short,
+                    "metric": row["metric"],
+                    "effect_size": float(row["effect_size"]),
+                    "p_value": float(row["p_value"]),
+                    "pct_change": float(row["pct_change"]),
+                    "interpretation": metrics.interpret_cohens_d(
+                        float(row["effect_size"])
+                    ),
+                }
+            )
+
+    print(
+        f"Generated findings: {summary['statistical_analysis']['significant_findings']} significant",
+        file=sys.stderr,
+    )
+    return summary
 
 
 def create_base_figure() -> go.Figure:
@@ -153,7 +303,7 @@ def create_slide_1_hook() -> go.Figure:
     return fig
 
 
-def create_slide_2_scope(data: dict) -> go.Figure:
+def create_slide_2_scope(data: dict, breakpoint: str) -> go.Figure:
     """Slide 2: The Scope - white background with key numbers."""
     fig = create_base_figure()
     fig.update_layout(paper_bgcolor="white")
@@ -174,6 +324,7 @@ def create_slide_2_scope(data: dict) -> go.Figure:
     total_repos = data.get("cohort", {}).get("total_repos", 21)
     clusters = data.get("cohort", {}).get("clusters", 9)
     findings = data.get("statistical_analysis", {}).get("significant_findings", 151)
+    breakpoint_name = get_breakpoint_name(breakpoint)
 
     metrics_text = (
         f"<b>{total_repos}</b> repositories<br><br>"
@@ -184,7 +335,7 @@ def create_slide_2_scope(data: dict) -> go.Figure:
 
     fig.add_annotation(
         x=0.5,
-        y=0.58,
+        y=0.62,
         xref="paper",
         yref="paper",
         text=metrics_text,
@@ -192,6 +343,19 @@ def create_slide_2_scope(data: dict) -> go.Figure:
         font={"size": SUBTITLE_SIZE, "color": "#333", "family": FONT_FAMILY},
         xanchor="center",
         yanchor="middle",
+        align="center",
+    )
+
+    # Breakpoint info
+    fig.add_annotation(
+        x=0.5,
+        y=0.36,
+        xref="paper",
+        yref="paper",
+        text=f"Breakpoint: <b>{breakpoint_name}</b>",
+        showarrow=False,
+        font={"size": BODY_SIZE, "color": ACCENT_COLOR, "family": FONT_FAMILY},
+        xanchor="center",
         align="center",
     )
 
@@ -205,7 +369,7 @@ def create_slide_2_scope(data: dict) -> go.Figure:
 
     fig.add_annotation(
         x=0.5,
-        y=0.2,
+        y=0.14,
         xref="paper",
         yref="paper",
         text=repos_text,
@@ -318,7 +482,7 @@ def create_slide_3_issue_resolution(data: dict) -> go.Figure:
             y=y_pos,
             xref="paper",
             yref="paper",
-            text=f"<b>-{val:.0f}%</b>",
+            text=f"<b>-{val:.1f}%</b>",
             showarrow=False,
             font={"size": 32, "color": color, "family": FONT_FAMILY},
             xanchor="left",
@@ -342,7 +506,7 @@ def create_slide_3_issue_resolution(data: dict) -> go.Figure:
     return fig
 
 
-def create_slide_4_ai_mentions(data: dict) -> go.Figure:
+def create_slide_4_ai_mentions(data: dict, breakpoint: str) -> go.Figure:
     """Slide 4: Finding #2 - AI mentions exploded."""
     fig = create_base_figure()
     fig.update_layout(paper_bgcolor="white")
@@ -381,7 +545,7 @@ def create_slide_4_ai_mentions(data: dict) -> go.Figure:
         fig.add_shape(
             type="path",
             path=f"M {x_points[i]} 0.40 L {x_points[i]} {y_points[i]} "
-            f"L {x_points[i+1]} {y_points[i+1]} L {x_points[i+1]} 0.40 Z",
+            f"L {x_points[i + 1]} {y_points[i + 1]} L {x_points[i + 1]} 0.40 Z",
             xref="paper",
             yref="paper",
             fillcolor="rgba(102, 126, 234, 0.2)",
@@ -412,12 +576,18 @@ def create_slide_4_ai_mentions(data: dict) -> go.Figure:
         yref="paper",
         line={"color": "#ff6b6b", "width": 2, "dash": "dash"},
     )
+    # Format breakpoint for display (YYYY-MM -> Mon YYYY)
+    from datetime import datetime
+
+    bp_date = datetime.strptime(breakpoint, "%Y-%m")
+    bp_label = bp_date.strftime("%b %Y")
+
     fig.add_annotation(
         x=0.45,
         y=0.36,
         xref="paper",
         yref="paper",
-        text="Oct 2022",
+        text=bp_label,
         showarrow=False,
         font={"size": 24, "color": "#ff6b6b", "family": FONT_FAMILY},
         xanchor="center",
@@ -451,7 +621,7 @@ def create_slide_4_ai_mentions(data: dict) -> go.Figure:
     return fig
 
 
-def create_slide_5_surprise() -> go.Figure:
+def create_slide_5_surprise(breakpoint: str) -> go.Figure:
     """Slide 5: The Surprise - commit velocity stayed flat."""
     fig = create_base_figure()
     fig.update_layout(paper_bgcolor="#f5f5f5")  # Light gray
@@ -490,7 +660,7 @@ def create_slide_5_surprise() -> go.Figure:
         fig.add_shape(
             type="path",
             path=f"M {x_points[i]} 0.48 L {x_points[i]} {y_points[i]} "
-            f"L {x_points[i+1]} {y_points[i+1]} L {x_points[i+1]} 0.48 Z",
+            f"L {x_points[i + 1]} {y_points[i + 1]} L {x_points[i + 1]} 0.48 Z",
             xref="paper",
             yref="paper",
             fillcolor="rgba(150, 150, 150, 0.2)",
@@ -510,7 +680,12 @@ def create_slide_5_surprise() -> go.Figure:
             line={"color": "#888", "width": 4},
         )
 
-    # Oct 2022 marker
+    # Breakpoint marker
+    from datetime import datetime
+
+    bp_date = datetime.strptime(breakpoint, "%Y-%m")
+    bp_label = bp_date.strftime("%b %Y")
+
     fig.add_shape(
         type="line",
         x0=0.50,
@@ -526,7 +701,7 @@ def create_slide_5_surprise() -> go.Figure:
         y=0.44,
         xref="paper",
         yref="paper",
-        text="Oct 2022",
+        text=bp_label,
         showarrow=False,
         font={"size": 24, "color": "#ff6b6b", "family": FONT_FAMILY},
         xanchor="center",
@@ -666,6 +841,16 @@ def main():
         help="Path to findings_summary.json (default: output/findings_summary.json)",
     )
     parser.add_argument(
+        "--breakpoint",
+        "-b",
+        default=None,
+        help=(
+            "Breakpoint date (YYYY-MM) for analysis. "
+            "If different from data file, regenerates findings. "
+            f"Default: {PRIMARY_BREAKPOINT}"
+        ),
+    )
+    parser.add_argument(
         "--no-pdf",
         action="store_true",
         help="Skip PDF generation (only create PNG slides)",
@@ -674,26 +859,38 @@ def main():
 
     output_dir = Path(args.output_dir)
     data_file = Path(args.data_file)
+    breakpoint = args.breakpoint
 
-    # Load data
-    print(f"Loading data from {data_file}...", file=sys.stderr)
-    if not data_file.exists():
-        print(f"ERROR: Data file not found: {data_file}", file=sys.stderr)
-        print("Run: uv run python scripts/generate_summary.py", file=sys.stderr)
-        sys.exit(1)
+    # Load or generate data
+    if breakpoint:
+        # User specified a breakpoint - generate fresh findings
+        data = generate_findings_for_breakpoint(breakpoint)
+        if not data:
+            print("ERROR: Failed to generate findings.", file=sys.stderr)
+            sys.exit(1)
+    else:
+        # Use existing data file
+        print(f"Loading data from {data_file}...", file=sys.stderr)
+        if not data_file.exists():
+            print(f"ERROR: Data file not found: {data_file}", file=sys.stderr)
+            print("Run: uv run python scripts/generate_summary.py", file=sys.stderr)
+            sys.exit(1)
 
-    with open(data_file) as f:
-        data = json.load(f)
+        with open(data_file) as f:
+            data = json.load(f)
+        breakpoint = data.get("breakpoint", PRIMARY_BREAKPOINT)
 
-    print("Generating 6 carousel slides...", file=sys.stderr)
+    print(
+        f"Generating 6 carousel slides (breakpoint: {breakpoint})...", file=sys.stderr
+    )
 
     # Generate slides
     slides = [
         ("slide_1_hook.png", create_slide_1_hook()),
-        ("slide_2_scope.png", create_slide_2_scope(data)),
+        ("slide_2_scope.png", create_slide_2_scope(data, breakpoint)),
         ("slide_3_issue_resolution.png", create_slide_3_issue_resolution(data)),
-        ("slide_4_ai_mentions.png", create_slide_4_ai_mentions(data)),
-        ("slide_5_surprise.png", create_slide_5_surprise()),
+        ("slide_4_ai_mentions.png", create_slide_4_ai_mentions(data, breakpoint)),
+        ("slide_5_surprise.png", create_slide_5_surprise(breakpoint)),
         ("slide_6_cta.png", create_slide_6_cta()),
     ]
 

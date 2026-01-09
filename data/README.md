@@ -100,4 +100,4 @@ https://creativecommons.org/licenses/by/4.0/
 
 Dr. Sandeep Sadanandan
 KotaiCode GmbH
-sandeep@kotaicode.com
+sands@kotaico.de
