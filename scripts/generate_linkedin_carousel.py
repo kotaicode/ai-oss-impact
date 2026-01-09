@@ -187,6 +187,45 @@ def generate_findings_for_breakpoint(breakpoint: str) -> dict:
     return summary
 
 
+def _get_issue_close_time_changes(
+    breakpoint: str = PRIMARY_BREAKPOINT, top_n: int = 4
+) -> list[tuple[str, float]]:
+    """Get top N repos by issue close time percentage change.
+
+    Queries database directly to get accurate ordering by pct_change.
+    """
+    from src import storage
+
+    storage.init_db()
+    repos_df = storage.get_all_repos_df()
+    completed = repos_df[repos_df["collection_status"] == "completed"]
+
+    results = []
+    for _, row in completed.iterrows():
+        issues_df = storage.get_issues_df(row["id"])
+        if issues_df is None or issues_df.empty:
+            continue
+
+        pre = issues_df[issues_df["month"] < breakpoint][
+            "avg_time_to_close_days"
+        ].dropna()
+        post = issues_df[issues_df["month"] >= breakpoint][
+            "avg_time_to_close_days"
+        ].dropna()
+
+        if len(pre) > 0 and len(post) > 0:
+            pct_change = ((post.mean() - pre.mean()) / pre.mean()) * 100
+            # Only include decreases (negative changes)
+            if pct_change < 0:
+                results.append(
+                    (row["full_name"].split("/")[1].title(), abs(pct_change))
+                )
+
+    # Sort by percentage (descending)
+    results.sort(key=lambda x: x[1], reverse=True)
+    return results[:top_n]
+
+
 def create_base_figure() -> go.Figure:
     """Create base figure with common settings."""
     fig = go.Figure()
@@ -384,7 +423,7 @@ def create_slide_2_scope(data: dict, breakpoint: str) -> go.Figure:
     return fig
 
 
-def create_slide_3_issue_resolution(data: dict) -> go.Figure:
+def create_slide_3_issue_resolution(data: dict, breakpoint: str) -> go.Figure:
     """Slide 3: Finding #1 - Issue resolution times dropped."""
     fig = create_base_figure()
     fig.update_layout(paper_bgcolor="white")
@@ -414,23 +453,12 @@ def create_slide_3_issue_resolution(data: dict) -> go.Figure:
         align="center",
     )
 
-    # Extract top findings for issue_close_time
-    top_findings = data.get("statistical_analysis", {}).get("top_findings", [])
-    issue_findings = [f for f in top_findings if f.get("metric") == "issue_close_time"]
+    # Get issue_close_time data directly from database for accurate ordering
+    bar_data = _get_issue_close_time_changes(breakpoint=breakpoint)
 
-    # Get values for bar chart
-    if len(issue_findings) >= 3:
-        bar_data = [
-            (issue_findings[0]["repo"].title(), abs(issue_findings[0]["pct_change"])),
-            (issue_findings[1]["repo"].title(), abs(issue_findings[1]["pct_change"])),
-            (issue_findings[2]["repo"].title(), abs(issue_findings[2]["pct_change"])),
-        ]
-    else:
-        bar_data = [("Rust", 69.4), ("TypeScript", 69.1), ("Pandas", 53.0)]
-
-    # Draw horizontal bars (visual)
-    bar_colors = ["#667eea", "#7c6eea", "#9668d9"]
-    bar_y_positions = [0.58, 0.45, 0.32]
+    # Draw horizontal bars (visual) - 4 bars
+    bar_colors = ["#667eea", "#7268ea", "#7c6eea", "#9668d9"]
+    bar_y_positions = [0.62, 0.50, 0.38, 0.26]
     max_val = max(v for _, v in bar_data)
 
     for (name, val), y_pos, color in zip(
@@ -491,7 +519,7 @@ def create_slide_3_issue_resolution(data: dict) -> go.Figure:
     # Conclusion
     fig.add_annotation(
         x=0.5,
-        y=0.15,
+        y=0.13,
         xref="paper",
         yref="paper",
         text="Issues are getting resolved faster.",
@@ -499,6 +527,18 @@ def create_slide_3_issue_resolution(data: dict) -> go.Figure:
         font={"size": BODY_SIZE, "color": "#666", "family": FONT_FAMILY},
         xanchor="center",
         align="center",
+    )
+
+    # Ordering note
+    fig.add_annotation(
+        x=0.5,
+        y=0.07,
+        xref="paper",
+        yref="paper",
+        text="(ranked by % change)",
+        showarrow=False,
+        font={"size": 20, "color": "#999", "family": FONT_FAMILY},
+        xanchor="center",
     )
 
     add_footer(fig, color="#999")
@@ -698,7 +738,7 @@ def create_slide_5_surprise(breakpoint: str) -> go.Figure:
     )
     fig.add_annotation(
         x=0.50,
-        y=0.44,
+        y=0.62,
         xref="paper",
         yref="paper",
         text=bp_label,
@@ -888,7 +928,10 @@ def main():
     slides = [
         ("slide_1_hook.png", create_slide_1_hook()),
         ("slide_2_scope.png", create_slide_2_scope(data, breakpoint)),
-        ("slide_3_issue_resolution.png", create_slide_3_issue_resolution(data)),
+        (
+            "slide_3_issue_resolution.png",
+            create_slide_3_issue_resolution(data, breakpoint),
+        ),
         ("slide_4_ai_mentions.png", create_slide_4_ai_mentions(data, breakpoint)),
         ("slide_5_surprise.png", create_slide_5_surprise(breakpoint)),
         ("slide_6_cta.png", create_slide_6_cta()),
