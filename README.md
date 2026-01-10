@@ -6,7 +6,7 @@ Measuring observable changes in open source software development patterns before
 
 - **Interactive Dashboard**: https://ai-oss-impact-study.kotaicode.solutions
 - **Dataset (Zenodo)**: https://doi.org/10.5281/zenodo.18185048
-- **Paper (arXiv)**: Link pending
+- **Paper (Zenodo)**: https://doi.org/10.5281/zenodo.18207663
 
 ## Overview
 
